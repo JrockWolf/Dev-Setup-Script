@@ -1,0 +1,5 @@
+# Several programs offer to show notifications, and D-Bus would take any of
+# them. The session helper picks the one that belongs to the desktop in use.
+[D-BUS Service]
+Name=org.freedesktop.Notifications
+Exec=/bin/sh -c 'exec "$HOME/.config/dev-setup/session" notifications'

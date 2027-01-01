@@ -185,6 +185,7 @@ shared_tools() {
     icon_font
     terminal_app
     put session/session.sh "$OURS/session" 755
+    put session/notifications.service .local/share/dbus-1/services/org.freedesktop.Notifications.service
     put rofi/launcher.rasi .config/rofi/launcher.rasi
     user_dir "$USER_HOME/Pictures"          # screenshots go here
 }

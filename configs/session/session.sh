@@ -7,6 +7,7 @@
 #
 #    session start <wm>      compositor, notifications, tray applets, ...
 #    session bar             Waybar; the old one goes when Sway reloads
+#    session notifications   whatever shows notifications in this desktop
 #    session wallpaper <wm>  ~/.config/<wm>/wallpaper.{jpg,png}, else black
 #    session menu [window]   the app launcher, or the list of open windows
 #    session lock            lock the screen now
@@ -236,6 +237,41 @@ start_bus() {
     rmdir "$lock" 2>/dev/null
 }
 
+# dunst, mako and the desktops all offer themselves to D-Bus for showing
+# notifications, and it takes whichever it finds first: dunst in KDE, or mako
+# on X11, where it can't run. So D-Bus asks here (see notifications.service).
+notifier_of_desktop() {
+    for name in $desktop; do
+        for dir in $(printf '%s' "${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" | tr ':' ' '); do
+            for file in "$dir"/dbus-1/services/*"$name"*; do
+                grep -qsx 'Name=org.freedesktop.Notifications' "$file" || continue
+                sed -n 's/^Exec=//p' "$file"
+                return
+            done
+        done
+    done
+}
+
+notifications() {
+    desktop="$(printf '%s' "${XDG_CURRENT_DESKTOP:-}" | tr ':' ' ' | tr '[:upper:]' '[:lower:]')"
+    running awesome && desktop=awesome
+    case " $desktop " in
+        "  " | *" i3 "* | *" sway "* | *" hyprland "* | *" bspwm "* | *" qtile "* | *" fluxbox "* | *" dwm "*) ;;
+        *)
+            command="$(notifier_of_desktop)"
+            [ -z "$command" ] || exec sh -c "exec $command"
+            # It does that itself as soon as it is up
+            for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+                dbus-send --session --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.GetNameOwner \
+                    string:org.freedesktop.Notifications >/dev/null 2>&1 && exit 0
+                sleep 1
+            done
+            ;;
+    esac
+    if on_wayland && session_alive && have mako; then exec mako; fi
+    exec dunst
+}
+
 bar() {
     start_bus
     file="${XDG_RUNTIME_DIR:-/tmp}/dev-setup-bar"
@@ -352,6 +388,7 @@ dwm_status() {
 case "${1:-}" in
     start)         start "${2:-wm}" ;;
     bar)           shift; bar "$@" ;;
+    notifications) notifications ;;
     wallpaper)     wallpaper "${2:-wm}" ;;
     menu)          menu "${2:-drun}" ;;
     lock)          lock ;;
