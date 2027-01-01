@@ -49,7 +49,7 @@ options it asks less:
       shell             fastfetch
   --skip NAME,...       leave out apps, whole groups of them, or these parts:
                         upgrade (of the system), hardware (drivers, power,
-                        network), wm
+                        network), wm, apps
   --only NAME,...       do nothing but these apps, groups or parts
   --gpu NAME,...        nvidia amd intel none (default: what is built in)
   --sound NAME          pipewire pulseaudio keep none (default: keep what is

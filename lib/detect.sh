@@ -356,6 +356,7 @@ machine_tags() {
     # The graphics part of a Raspberry Pi and the like is not up to blur
     if is_weak || [ "$MACHINE" = laptop ] || [ "${#GPUS[@]}" -eq 0 ]; then echo no-blur; else echo blur; fi
     if screen_scales | grep -qv 100; then echo sharp-screen; else echo normal-screen; fi
+    echo "scale-$(screen_scales | head -n 1)"
 }
 
 show_specs() {

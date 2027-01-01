@@ -36,6 +36,7 @@ WANT_USER=""
 PARTS=("${PARTS_ALL[@]}")
 PARTS_CHOSEN=no
 SKIPPED=()
+PARU_ASKED=no
 DRY_RUN=no
 
 # one_of OPTION VALUE ALLOWED...
@@ -95,8 +96,11 @@ read_options() {
             --wifi) one_of "$1" "$2" auto yes no; ASKED_WIFI="$2" ;;
             --skip | --only)
                 for name in ${2//,/ }; do
-                    one_of "$1" "$name" "${PARTS_ALL[@]}" "${APP_GROUPS[@]}" "${APP_ALL[@]}"
-                    if [ "$1" = --skip ]; then SKIPPED+=("$name"); else only+=("$name"); fi
+                    one_of "$1" "$name" "${PARTS_ALL[@]}" apps "${APP_GROUPS[@]}" "${APP_ALL[@]}"
+                    if [ "$1" = --only ]; then only+=("$name")
+                    elif [ "$name" = apps ]; then SKIPPED+=("${APP_GROUPS[@]}")
+                    else SKIPPED+=("$name")
+                    fi
                 done
                 ;;
             --user) WANT_USER="$2" ;;
@@ -105,13 +109,19 @@ read_options() {
         shift 2
     done
     if [ "${#only[@]}" -gt 0 ]; then
-        PARTS=()
+        PARTS=() PARTS_CHOSEN=yes
         for name in "${PARTS_ALL[@]}"; do if is_in "$name" "${only[@]}"; then PARTS+=("$name"); fi; done
-        APPS_ASKED+=("${only[@]}")
-        PARTS_CHOSEN=yes APPS_CHOSEN=yes
+        # With "apps", which ones is as open as without --only
+        if ! is_in apps "${only[@]}"; then
+            APPS_ASKED+=("${only[@]}")
+            APPS_CHOSEN=yes
+        fi
     fi
+    # Only worth a word if someone really asked for it
+    if is_in paru "${APPS_ASKED[@]}"; then PARU_ASKED=yes; fi
     mapfile -t APPS_ASKED < <(app_names "${APPS_ASKED[@]}")
     mapfile -t APPS_SKIPPED < <(app_names "${SKIPPED[@]}")
+    if [ "${#APPS_SKIPPED[@]}" -eq "${#APP_ALL[@]}" ]; then APPS_CHOSEN=yes; fi
 }
 
 can_do_hardware() { [ "$PACKAGES" = yes ] || [ "$PM" = nix ]; }
@@ -355,8 +365,11 @@ show_plan() {
         for name in "${WHY_OFF[@]}"; do say_wrapped "$YELLOW" "Left out: $name."; done
         [ "${#WHY_OFF[@]}" -eq 0 ] || say "  To get them anyway, name what you want with --apps."
     fi
-    mapfile -t names < <(for name in "${APPS_ASKED[@]}"; do app_possible "$name" || echo "$name"; done)
+    mapfile -t names < <(for name in "${APPS_ASKED[@]}"; do [ "$name" = paru ] || app_possible "$name" || echo "$name"; done)
     [ "${#names[@]}" -eq 0 ] || say_wrapped "$YELLOW" "Left out: $(app_titles "${names[@]}"), not made for $ARCH processors."
+    if [ "$PARU_ASKED" = yes ] && ! app_possible paru; then
+        say_wrapped "$YELLOW" "Left out: paru, which is for normal users on Arch Linux and its relatives."
+    fi
     if wants_wm hyprland && ! have Hyprland && ! offered hyprland && [ -n "$(hyprland_copr)" ]; then
         warn "$DISTRO_NAME has no Hyprland package. It will come from the community archive"
         warn "copr.fedorainfracloud.org/coprs/$(hyprland_copr), which Fedora doesn't check."
@@ -465,7 +478,9 @@ run_steps() {
         if [ "$WANT_WIFI" = yes ]; then step "NetworkManager" setup_wifi; fi
     fi
     if [ "${#WMS[@]}" -gt 0 ] && [ "$PACKAGES" = yes ]; then step "Login screen" login_screen; fi
-    if wants hardware && [ "$CONTAINER$WSL" = nono ]; then step "Settings for a $MACHINE" "setup_$MACHINE"; fi
+    if wants hardware && [ "$CONTAINER$WSL" = nono ] && { [ "$MACHINE" = laptop ] || wants_x11_wm || wants_wayland_wm; }; then
+        step "Settings for a $MACHINE" "setup_$MACHINE"
+    fi
     run_app_steps "${APP_GROUPS[@]}"
     # Last, because from here on the network may be a different one
     if wants hardware && [ "$WANT_WIFI" = yes ]; then step "Network" switch_network; fi

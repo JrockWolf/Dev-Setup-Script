@@ -41,6 +41,12 @@ gaps outer 4
 # Without one the background is plain black.
 exec_always $HOME/.config/dev-setup/session wallpaper sway
 
+# [scale-150]
+# Everything too small or too large? Change this. (Sway doubles the size on
+# screens with very small pixels by itself, but knows nothing in between.)
+output * scale 1.5
+
+# [/scale-150]
 # ── Input configuration ───────────────────────────────────────────
 input "type:keyboard" {
     xkb_options ctrl:swapcaps

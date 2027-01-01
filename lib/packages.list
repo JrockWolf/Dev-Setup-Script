@@ -176,6 +176,7 @@ git-lfs              emerge=dev-vcs/git-lfs
 tmux
 python               python3,python3-pip apt=python3,python3-pip,python3-venv dnf=python3,python3-pip|python,python-pip pacman=python,python-pip apk=python3,py3-pip emerge=dev-lang/python,dev-python/pip eopkg=python3
 python-psutil        python3-psutil dnf=python3-psutil|python-psutil pacman=python-psutil zypper=python3-psutil|python313-psutil apk=py3-psutil emerge=dev-python/psutil eopkg=python-psutil
+libatomic            apt=libatomic1 zypper=libatomic1 pacman=libatomic|gcc-libs emerge=- eopkg=libgcc
 nodejs               nodejs,npm dnf=nodejs,npm|nodejs,nodejs-npm|nodejs zypper=nodejs-default,npm-default xbps=nodejs emerge=net-libs/nodejs eopkg=nodejs
 rust                 rustup apt=rustup|cargo dnf=rustup|cargo emerge=dev-lang/rust-bin|dev-lang/rust
 go                   apt=golang-go dnf=golang emerge=dev-lang/go eopkg=golang

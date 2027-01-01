@@ -205,7 +205,9 @@ setup_wifi() {
     needed networkmanager networkmanager-wifi || return
     extras nmtui nm-applet
     join_groups network plugdev
-    ok "NetworkManager" "network icon in the tray, or run nmtui"
+    if [ "${#WMS[@]}" -gt 0 ]; then ok "NetworkManager" "network icon in the tray, or run nmtui"
+    else ok "NetworkManager" "run nmtui to pick a network"
+    fi
 }
 
 # join_groups NAME...    Alpine, Void and Gentoo let only the members of
@@ -384,7 +386,7 @@ switch_network() {
     done
     move_interfaces
     service_enable "$manager" || problem NetworkManager "its service could not be enabled"
-    remember "From the next start on, NetworkManager runs your network. If the Wi-Fi doesn't come back by itself, pick it from the network icon or in nmtui."
+    remember "From the next start on, NetworkManager runs your network. If the Wi-Fi doesn't come back by itself, pick it once more, for example in nmtui."
 }
 
 # Devices that are in this file belong to ifupdown. On Debian NetworkManager
@@ -419,6 +421,8 @@ setup_laptop() {
     daemon="$(cat "$STATE/power-daemon" 2>/dev/null)"
     if [ -n "$daemon" ]; then
         ok "Power saving" "$daemon was already there"
+    elif daemon="$(power_daemon)"; then
+        ok "Power saving" "$daemon came with the desktop"
     else
         # KDE has a switch for power-profiles-daemon; elsewhere TLP saves more
         daemon=tlp
@@ -428,14 +432,16 @@ setup_laptop() {
             ok "Power saving" "$daemon"
         fi
     fi
-    if grep -qsm1 GenuineIntel /proc/cpuinfo; then
+    if grep -qsm1 GenuineIntel "$PROC/cpuinfo"; then
         extras thermald         # keeps Intel laptops from overheating
         if service_file thermald; then service_enable thermald; fi
     fi
     # Lets the brightness keys work where no login manager hands out the right
     if getent group video >/dev/null; then add_to_group video; fi
     x11_options 40-dev-setup-mouse.conf 40-dev-setup-touchpad.conf
-    ok "Laptop settings" "touchpad, brightness keys, battery warnings, suspend on battery"
+    if wants_x11_wm || wants_wayland_wm; then
+        ok "Laptop settings" "touchpad, brightness keys, battery warnings, suspend on battery"
+    fi
 }
 
 # ── Desktop ──────────────────────────────────────────────────────
@@ -444,8 +450,10 @@ setup_desktop() {
     ok "Desktop settings" "full performance, never sleeps by itself, NumLock on"
 }
 
+# For the window managers, which have no settings for this themselves
 x11_options() {
     local dir=/etc/X11/xorg.conf.d name
+    wants_x11_wm || [ -e "$dir/40-dev-setup-mouse.conf" ] || return 0
     rm -f "$dir"/40-dev-setup-*.conf        # left over if the machine type changed
     mkdir -p "$dir"
     for name; do cat "$SRC/configs/xorg/$name" >"$dir/$name"; done

@@ -42,17 +42,20 @@ EOF
             fi
         fi
         if [ "$MACHINE" = laptop ]; then
-            if wants_wm kde; then echo "  services.power-profiles-daemon.enable = on;"
-            else echo "  services.tlp.enable = on;"
-            fi
-            if grep -qsm1 GenuineIntel /proc/cpuinfo; then echo "  services.thermald.enable = on;"; fi
-            echo "  services.libinput.touchpad = {
+            echo "  # Saves power, unless the desktop brings a service of its own for that
+  services.tlp.enable = lib.mkDefault (!config.services.power-profiles-daemon.enable && !(config.services.tuned.enable or false));"
+            if grep -qsm1 GenuineIntel "$PROC/cpuinfo"; then echo "  services.thermald.enable = on;"; fi
+        fi
+        if wants_x11_wm; then
+            echo "  services.libinput.mouse.accelProfile = lib.mkDefault \"flat\";"
+            if [ "$MACHINE" = laptop ]; then
+                echo "  services.libinput.touchpad = {
     tapping = on;
     naturalScrolling = on;
     disableWhileTyping = on;
   };"
+            fi
         fi
-        echo "  services.libinput.mouse.accelProfile = lib.mkDefault \"flat\";"
     fi
 
     if [ "${#WMS[@]}" -gt 0 ]; then

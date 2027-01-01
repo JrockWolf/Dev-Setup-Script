@@ -116,11 +116,11 @@ lock() {
         exec i3lock --nofork --color=0a0a0a
     elif [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && have hyprlock; then
         running hyprlock && return 0
-        # Without a graphics card it waits forever for the picture that it
-        # wants to fade in from, and the screen just stays black
-        if in_vm && hyprlock --help 2>&1 | grep -q -e '--no-fade-in'; then
-            exec hyprlock --no-fade-in
-        fi
+        # It waits for a picture of the screen that it can fade in from. Where
+        # that can't be had, as in virtual machines, it would stay black.
+        case "$(hyprlock --help 2>&1)" in
+            *--immediate-render*) exec hyprlock --immediate-render ;;
+        esac
         exec hyprlock
     else
         running swaylock || exec swaylock -f -c 0a0a0a \

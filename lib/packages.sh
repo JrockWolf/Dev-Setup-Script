@@ -169,7 +169,10 @@ build_index() {
         apt) apt-cache dumpavail | sed -n 's/^Package: //p' ;;
         dnf) "${dnf[@]}" repoquery --qf '%{name}\n' ;;
         pacman) pacman -Slq ;;
-        zypper) zypper --non-interactive --no-refresh packages | awk -F'|' 'NF > 4 { gsub(/ /, "", $3); print $3 }' ;;
+        zypper)     # lists what is installed as well, with "@System" as its source
+            zypper --non-interactive --no-refresh packages |
+                awk -F'|' '/^-+\+/ { table = 1; next } table && $2 !~ /@System/ { gsub(/ /, "", $3); print $3 }'
+            ;;
         xbps) xbps-query -Rs '' | awk '{ print $2 }' | sed 's/-[^-]*$//' ;;
         apk) apk search -q ;;
         emerge)

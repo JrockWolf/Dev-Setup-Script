@@ -51,11 +51,12 @@ get_node() {
             user_dir "$USER_HOME/.nvm" &&
             as_user env NVM_DIR="$USER_HOME/.nvm" PROFILE=/dev/null METHOD=script bash <"$STATE/nvm.sh"
     fi
+    extras libatomic        # the ready-made builds need it
     # -b: only ready-made builds. Otherwise one broken download is enough for nvm
     # to start compiling Node.js, which takes hours.
     twice with_node nvm install -b --lts
-    if with_node nvm use --lts && with_node nvm alias default 'lts/*'; then
-        ok Node.js "$(with_node node --version), managed by nvm"
+    if with_node nvm use --lts && with_node nvm alias default 'lts/*' && version="$(with_node node --version)"; then
+        ok Node.js "$version, managed by nvm"
     else
         needed nodejs && ok Node.js "$(node --version), $DISTRO_NAME package, because nvm failed"
     fi
@@ -257,10 +258,17 @@ EOF
     fi
 }
 
-# For shells without nvm and SDKMAN, such as Alpine's ash
+# For shells that nvm and SDKMAN don't support, such as ksh or Alpine's ash
 shell_lines_plain() {
     if in_shell rust .cargo/env; then shell_part cargo/env <<'EOF'
 if [ -f "$HOME/.cargo/env" ]; then . "$HOME/.cargo/env"; fi
+EOF
+    fi
+    if in_shell node .nvm/nvm.sh || in_shell java .sdkman/bin/sdkman-init.sh; then shell_part .nvm/versions <<'EOF'
+for dir in "$HOME"/.nvm/versions/node/*/bin "$HOME/.sdkman/candidates/java/current/bin"; do
+    if [ -d "$dir" ]; then PATH="$dir:$PATH"; fi
+done
+unset dir
 EOF
     fi
 }
