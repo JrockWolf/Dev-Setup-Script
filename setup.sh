@@ -392,8 +392,11 @@ show_plan() {
 # themselves, so this list can't get out of date.
 show_packages() {
     local key names
-    local -a functions=(basics setup_flatpak)
-    for key in "${APPS[@]}"; do functions+=("get_$key"); done
+    local -a functions=(basics)
+    for key in "${APPS[@]}"; do
+        functions+=("get_$key")
+        if from_flathub "$key"; then functions+=(setup_flatpak); fi
+    done
     [ "$PACKAGES" = yes ] || return 0
     if wants hardware; then
         for key in "${WANT_GPUS[@]}"; do [ "$key" = nvidia ] || functions+=(setup_graphics); done
@@ -541,19 +544,19 @@ main() {
     choose_wms
     fill_defaults
     choose_apps
+    show_plan
+    if [ "$DRY_RUN" = yes ]; then
+        show_packages
+        say ""
+        info "Nothing was changed. Leave out --dry-run to start."
+        return 0
+    fi
     while :; do
-        show_plan
-        if [ "$DRY_RUN" = yes ]; then
-            show_packages
-            say ""
-            info "Nothing was changed. Leave out --dry-run to start."
-            return 0
-        fi
         ask "Start? (yes, no, change)" yes
         case "${REPLY,,}" in
             y | yes) break ;;
             n | no) say "Nothing was changed."; return 0 ;;
-            c | change) change_plan ;;
+            c | change) change_plan; show_plan ;;
             *) say "  Please answer yes, no or change." ;;
         esac
     done

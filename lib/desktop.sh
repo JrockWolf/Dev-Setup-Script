@@ -221,14 +221,15 @@ session_entry() {
 
 # accepts NAME COMMAND...    the program itself judges its new config
 accepts() {
-    local name="$1" output dir
+    local name="$1" output dir what="rejects its config"
     shift
     dir="$(as_user mktemp -d)"
     if output="$(as_user env XDG_RUNTIME_DIR="$dir" timeout 60 "$@" 2>&1)"; then
         ok "$name"
     else
+        case $? in 126 | 127) what="cannot be started here" ;; esac
         printf '%s\n' "$output"
-        problem "$name" "is installed but rejects its config, see $LOG"
+        problem "$name" "is installed but $what, see $LOG"
     fi
     as_user rm -rf "$dir"
 }
