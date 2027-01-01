@@ -85,25 +85,36 @@ terminal() {
 }
 
 # render FILE TAG...
-# Keeps or drops the blocks between "# [tag]" and "# [/tag]" lines. The
-# machine type is always one of the tags.
+# Keeps or drops the blocks between "# [tag]" and "# [/tag]" lines. What
+# machine_tags says always applies. In a [scaled] block all numbers grow with
+# the scale of the screen.
 render() {
-    local file="$1" terminal
+    local file="$1" terminal scale
     shift
+    scale="$(x11_scale)"
     case "$file" in
         */sway/* | */hyprland/*) terminal="$(terminal wayland)" ;;
         */alacritty/*) terminal=alacritty ;;
         *) terminal="$(terminal x11)" ;;
     esac
-    awk -v tags="$MACHINE $*" '
+    awk -v tags="scaled $(machine_tags | tr '\n' ' ') $*" -v scale="$scale" '
+        function larger(line,   done) {
+            while (match(line, /[0-9]+/)) {
+                done = done substr(line, 1, RSTART - 1) int(substr(line, RSTART, RLENGTH) * scale / 100 + 0.5)
+                line = substr(line, RSTART + RLENGTH)
+            }
+            return done line
+        }
         BEGIN { n = split(tags, list, " "); for (i = 1; i <= n; i++) on[list[i]] = 1 }
         /^[ \t]*(#|\/\/|--|;|!|\/\*)[ \t]*\[\/?[a-z0-9-]+\][ \t]*(\*\/)?[ \t]*$/ {
             tag = $0; sub(/^[^[]*\[/, "", tag); sub(/\].*$/, "", tag)
+            if (tag == "scaled") scaled = 1
+            if (tag == "/scaled") scaled = 0
             if (substr(tag, 1, 1) == "/") { if (off > 0) off-- }
             else if (off > 0 || !(tag in on)) off++
             next
         }
-        !off' "$file" | sed "s/alacritty/$terminal/g"
+        !off { print scaled && scale != 100 ? larger($0) : $0 }' "$file" | sed "s/alacritty/$terminal/g"
 }
 
 checksum() { sha256sum "$1" 2>/dev/null | cut -d' ' -f1; }

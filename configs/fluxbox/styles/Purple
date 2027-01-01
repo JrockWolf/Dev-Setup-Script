@@ -9,7 +9,9 @@ toolbar.colorTo:                #0f0018
 toolbar.textColor:              #e2d9f3
 toolbar.fontColor:              #e2d9f3
 toolbar.justify:                center
+! [scaled]
 toolbar.height:                 28
+! [/scaled]
 toolbar.borderColor:            #4b0082
 toolbar.borderWidth:            0
 toolbar.bevelWidth:             0
@@ -70,7 +72,9 @@ window.label.unfocus.textColor:  #666688
 window.bevelWidth:               0
 window.borderColor:              #9b30ff
 window.borderWidth:              2
+! [scaled]
 window.title.height:             24
+! [/scaled]
 window.justify:                  left
 
 ! Buttons

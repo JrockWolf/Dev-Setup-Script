@@ -56,10 +56,10 @@ exec --no-startup-id $HOME/.config/dev-setup/session start i3
 bindsym $mod+Return exec alacritty
 
 # App launcher (rofi)
-bindsym $mod+d exec rofi -show drun -theme $HOME/.config/rofi/launcher.rasi
+bindsym $mod+d exec $HOME/.config/dev-setup/session menu
 
 # Window switcher
-bindsym $mod+Tab exec rofi -show window -theme $HOME/.config/rofi/launcher.rasi
+bindsym $mod+Tab exec $HOME/.config/dev-setup/session menu window
 
 # Kill focused window
 bindsym $mod+Shift+q kill

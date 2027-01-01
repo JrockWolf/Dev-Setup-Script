@@ -32,7 +32,8 @@ apt_get() {
     DEBIAN_FRONTEND=noninteractive APT_LISTCHANGES_FRONTEND=none APT_LISTBUGS_FRONTEND=none \
         NEEDRESTART_MODE=l UCF_FORCE_CONFFOLD=1 \
         apt-get -y -q -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
-        -o Dpkg::Use-Pty=0 -o DPkg::Lock::Timeout=600 -o Acquire::Retries=3 "$@"
+        -o Dpkg::Use-Pty=0 -o DPkg::Lock::Timeout=600 -o Acquire::Retries=3 \
+        -o APT::Keep-Downloaded-Packages=false "$@"
 }
 
 zypper_() {
@@ -483,6 +484,15 @@ rpm_vendor() {
 }
 
 # ── Flathub ──────────────────────────────────────────────────────
+# Set up as soon as the first app needs it
+flathub() {
+    if [ ! -e "$STATE/flathub" ]; then
+        echo no >"$STATE/flathub"
+        if setup_flatpak; then echo yes >"$STATE/flathub"; fi
+    fi
+    grep -q yes "$STATE/flathub"
+}
+
 setup_flatpak() {
     needed flatpak
     have flatpak || { [ "$PACKAGES" = yes ] || skipped Flatpak "install it with your package manager first"; return 1; }
@@ -496,7 +506,7 @@ setup_flatpak() {
 # flatpak_install ID [COMMAND]
 # The command makes the app start from key bindings and menus like any other.
 flatpak_install() {
-    have flatpak && flatpak remotes --system | grep -qw flathub || return 1
+    flathub || return 1
     twice flatpak install -y --noninteractive --system flathub "$1" || return 1
     if [ -n "${2:-}" ]; then
         mkdir -p /usr/local/bin

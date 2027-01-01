@@ -128,6 +128,21 @@ terminal_app() {
     if have "$name"; then ok Terminal "$name"; else problem Terminal "none could be installed"; fi
 }
 
+# On a screen with very small pixels X11 programs are unreadable unless they
+# are told. Wayland works it out by itself.
+larger_x11() {
+    local scale
+    if grep -qs '^Xft\.dpi:' "$USER_HOME/.Xresources"; then return; fi
+    scale="$(x11_scale)"
+    [ "$scale" -gt 100 ] || return 0
+    extras xrdb
+    # shellcheck disable=SC2016  # expanded by the inner shell
+    printf '%s\n' "! From Dev-Setup-Script, because of the high resolution of the screen: $scale %" \
+        "Xft.dpi: $((96 * scale / 100))" "Xcursor.size: $((24 * scale / 100))" |
+        as_user sh -c 'cat >>"$1"' sh "$USER_HOME/.Xresources" &&
+        remember "X11 programs are drawn at $scale % because of the screen's high resolution. To change that, edit Xft.dpi in ~/.Xresources."
+}
+
 # Hands out the screen, keyboard and mouse where there is no systemd
 seat_services() {
     needed dbus polkit
@@ -163,6 +178,7 @@ x11_tools() {
     needed xrandr xset xsetroot setxkbmap picom feh dunst maim xdotool i3lock xss-lock
     extras xprop nitrogen xterm
     if [ "$MACHINE" = desktop ]; then extras numlockx; else extras cbatticon; fi
+    larger_x11
     put picom.conf .config/picom/picom.conf
     ok "X11 tools"
 }
@@ -272,10 +288,15 @@ qtile_from_pypi() {
 }
 
 wm_fluxbox() {
+    local name
+    local -a entries=()
     needed fluxbox || return
     put fluxbox/init .fluxbox/init
     put fluxbox/keys .fluxbox/keys
-    put fluxbox/menu .fluxbox/menu
+    for name in firefox brave vscode; do
+        if wants_app "$name" || app_there "$name"; then entries+=("$name"); fi
+    done
+    put fluxbox/menu .fluxbox/menu 644 "${entries[@]}"
     put fluxbox/startup .fluxbox/startup 755
     put fluxbox/styles/Purple .fluxbox/styles/Purple
     session_entry xsessions fluxbox Fluxbox startfluxbox

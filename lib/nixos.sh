@@ -8,6 +8,7 @@
 NIXOS_DIR=/etc/nixos
 
 nixos_module() {
+    local name
     local -a packages=() groups=(networkmanager video)
     cat <<EOF
 # Written by Dev-Setup-Script, which replaces it when it runs again.
@@ -17,9 +18,11 @@ let
   on = lib.mkDefault true;
 in
 {
-  nixpkgs.config.allowUnfree = true; # VS Code, Discord, Spotify, Obsidian, ...
-  services.flatpak.enable = on;
 EOF
+    if wants_app vscode || wants_app discord || wants_app spotify || wants_app obsidian ||
+        { wants hardware && is_in nvidia "${WANT_GPUS[@]}"; }; then
+        echo "  nixpkgs.config.allowUnfree = true; # VS Code, Discord, Spotify, Obsidian, NVIDIA"
+    fi
     if wants hardware; then
         case "$WANT_SOUND" in
             pipewire) echo "  security.rtkit.enable = on;
@@ -87,18 +90,23 @@ EOF
         if wants_wm cinnamon; then echo "  services.xserver.desktopManager.cinnamon.enable = on;"; fi
     fi
 
-    if wants browsers; then echo "  programs.firefox.enable = on;"; packages+=(brave librewolf); fi
-    if wants editors; then packages+=(neovim helix vscode); fi
-    if wants chat; then packages+=(telegram-desktop); [ "$ARCH" != x86_64 ] || packages+=(discord); fi
-    if wants media; then packages+=(obs-studio vlc); [ "$ARCH" != x86_64 ] || packages+=(spotify dopamine); fi
-    if wants notes; then packages+=(obsidian); fi
-    if wants dev; then
-        echo "  virtualisation.docker.enable = on;"
-        groups+=(docker)
-        packages+=(git git-lfs tmux gcc gnumake pkg-config nodejs python3 rustup go jdk21 postgresql jq httpie
-            curl wget unzip zip opencode)
-    fi
-    if wants shell; then packages+=(fastfetch); fi
+    for name in "${APPS[@]}"; do
+        case "$name" in
+            firefox) echo "  programs.firefox.enable = on;" ;;
+            docker) echo "  virtualisation.docker.enable = on;"; groups+=(docker) ;;
+            beekeeper) echo "  services.flatpak.enable = on; # Beekeeper Studio is not in nixpkgs
+  xdg.portal = { enable = on; extraPortals = [ pkgs.xdg-desktop-portal-gtk ]; config.common.default = lib.mkDefault \"*\"; };" ;;
+            telegram) packages+=(telegram-desktop) ;;
+            obs) packages+=(obs-studio) ;;
+            tools) packages+=(git git-lfs tmux gcc gnumake pkg-config jq httpie curl wget unzip zip) ;;
+            python) packages+=(python3) ;;
+            node) packages+=(nodejs) ;;
+            rust) packages+=(rustup gcc) ;;
+            java) packages+=(jdk21) ;;
+            psql) packages+=(postgresql) ;;
+            *) packages+=("$name") ;;
+        esac
+    done
     [ "$USER_NAME" = root ] ||
         echo "  users.users.\"$USER_NAME\".extraGroups = [ $(printf '"%s" ' "${groups[@]}")];"
     echo "  environment.systemPackages = with pkgs; ["
@@ -153,10 +161,10 @@ run_nixos() {
         else problem "$(wm_title "$wm")" "is not installed, so it got no config"
         fi
     done
-    if wants dev; then
-        step "Flatpak" setup_flatpak
-        step "Beekeeper Studio" app "Beekeeper Studio" beekeeper-studio flatpak:io.beekeeperstudio.Studio
+    if wants_app beekeeper; then step "Beekeeper Studio" get_beekeeper; fi
+    if wants_app fastfetch; then
+        step "fastfetch" get_fastfetch
+        is_in shell "${SKIPPED[@]}" || step "Startup files" startup_files
     fi
-    if wants shell; then step "Shell" setup_shell; fi
     remember "Restart the computer, then pick your session at the login screen."
 }

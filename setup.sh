@@ -15,24 +15,27 @@ if ((BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] < 404)); then
 fi
 
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-for file in ui detect system packages hardware desktop apps dev nixos; do
+for file in ui detect system packages hardware desktop choices apps dev nixos; do
     # shellcheck source=/dev/null
     . "$SRC/lib/$file.sh"
 done
 
-PARTS_ALL=(upgrade hardware wm browsers editors chat media notes dev shell)
+# What there is to do besides the apps, which are in choices.sh
+PARTS_ALL=(upgrade hardware wm)
 RUN_DATE="$(date +%Y-%m-%d_%H%M%S)"
 
 # ── Options ──────────────────────────────────────────────────────
 MACHINE=""
 WMS=()
 WM_CHOSEN=no
-WANT_GPU=auto
-WANT_SOUND=auto
-WANT_BLUETOOTH=auto
-WANT_WIFI=auto
+ASKED_GPU=auto
+ASKED_SOUND=auto
+ASKED_BLUETOOTH=auto
+ASKED_WIFI=auto
 WANT_USER=""
 PARTS=("${PARTS_ALL[@]}")
+PARTS_CHOSEN=no
+SKIPPED=()
 DRY_RUN=no
 
 # one_of OPTION VALUE ALLOWED...
@@ -43,7 +46,7 @@ one_of() {
     die "$option: '$value' is not one of: $*"
 }
 
-wants() { [[ " ${PARTS[*]} " == *" $1 "* ]]; }
+wants() { is_in "$1" "${PARTS[@]}"; }
 
 without_part() {
     local part
@@ -54,11 +57,13 @@ without_part() {
 
 read_options() {
     local name
+    local -a only=()
     while [ $# -gt 0 ]; do
         case "$1" in --*=*) set -- "${1%%=*}" "${1#*=}" "${@:2}" ;; esac
         case "$1" in
-            --wm | --gpu | --sound | --bluetooth | --wifi | --skip | --only | --user)
+            --wm | --apps | --gpu | --sound | --bluetooth | --wifi | --skip | --only | --user)
                 [ -n "${2:-}" ] || die "$1 needs a value, see --help"
+                [ "$1" = --user ] || set -- "$1" "${2,,}" "${@:3}"
                 ;;
         esac
         case "$1" in
@@ -74,24 +79,24 @@ read_options() {
                 done
                 WM_CHOSEN=yes
                 ;;
+            --apps)
+                for name in ${2//,/ }; do
+                    one_of "$1" "$name" all none "${APP_GROUPS[@]}" "${APP_ALL[@]}"
+                    APPS_ASKED+=("$name")
+                done
+                APPS_CHOSEN=yes
+                ;;
             --gpu)
                 for name in ${2//,/ }; do one_of "$1" "$name" auto nvidia amd intel none; done
-                WANT_GPU="${2//,/ }"
+                ASKED_GPU="${2//,/ }"
                 ;;
-            --sound) one_of "$1" "$2" auto pipewire pulseaudio keep none; WANT_SOUND="$2" ;;
-            --bluetooth) one_of "$1" "$2" auto yes no; WANT_BLUETOOTH="$2" ;;
-            --wifi) one_of "$1" "$2" auto yes no; WANT_WIFI="$2" ;;
-            --skip)
+            --sound) one_of "$1" "$2" auto pipewire pulseaudio keep none; ASKED_SOUND="$2" ;;
+            --bluetooth) one_of "$1" "$2" auto yes no; ASKED_BLUETOOTH="$2" ;;
+            --wifi) one_of "$1" "$2" auto yes no; ASKED_WIFI="$2" ;;
+            --skip | --only)
                 for name in ${2//,/ }; do
-                    one_of "$1" "$name" "${PARTS_ALL[@]}"
-                    without_part "$name"
-                done
-                ;;
-            --only)
-                PARTS=()
-                for name in ${2//,/ }; do
-                    one_of "$1" "$name" "${PARTS_ALL[@]}"
-                    PARTS+=("$name")
+                    one_of "$1" "$name" "${PARTS_ALL[@]}" "${APP_GROUPS[@]}" "${APP_ALL[@]}"
+                    if [ "$1" = --skip ]; then SKIPPED+=("$name"); else only+=("$name"); fi
                 done
                 ;;
             --user) WANT_USER="$2" ;;
@@ -99,24 +104,46 @@ read_options() {
         esac
         shift 2
     done
+    if [ "${#only[@]}" -gt 0 ]; then
+        PARTS=()
+        for name in "${PARTS_ALL[@]}"; do if is_in "$name" "${only[@]}"; then PARTS+=("$name"); fi; done
+        APPS_ASKED+=("${only[@]}")
+        PARTS_CHOSEN=yes APPS_CHOSEN=yes
+    fi
+    mapfile -t APPS_ASKED < <(app_names "${APPS_ASKED[@]}")
+    mapfile -t APPS_SKIPPED < <(app_names "${SKIPPED[@]}")
+}
+
+can_do_hardware() { [ "$PACKAGES" = yes ] || [ "$PM" = nix ]; }
+
+# Leaves out what was skipped and what this system can't do
+decide_parts() {
+    local name
+    if [ "$PARTS_CHOSEN" = no ] && [ -n "$LAST_PARTS" ]; then
+        PARTS=()
+        for name in $LAST_PARTS; do if is_in "$name" "${PARTS_ALL[@]}"; then PARTS+=("$name"); fi; done
+    fi
+    for name in "${SKIPPED[@]}"; do without_part "$name"; done
+    [ "$PACKAGES" = yes ] || without_part upgrade
+    can_do_hardware || without_part hardware
 }
 
 # ── Questions ────────────────────────────────────────────────────
-choose_machine() {      # [DEFAULT]
-    local default=2
+choose_machine() {
     [ -z "$MACHINE" ] || return 0
-    if [ "$ASSUME_YES" = yes ]; then
-        MACHINE="$MACHINE_GUESS"
-        info "Looks like a $MACHINE_GUESS: $MACHINE_REASON."
-        return
+    case "$LAST_MACHINE" in laptop | desktop) MACHINE="$LAST_MACHINE" ;; *) MACHINE="$MACHINE_GUESS" ;; esac
+    if [ "$ASSUME_YES" = no ]; then ask_machine
+    else info "Looks like a $MACHINE_GUESS: $MACHINE_REASON."
     fi
-    if [ "${1:-$MACHINE_GUESS}" = laptop ]; then default=1; fi
+}
+
+ask_machine() {
     say ""
     say "${BOLD}What kind of computer is this?${NC}  It looks like a $MACHINE_GUESS: $MACHINE_REASON."
     say "  1)  Laptop    battery in the bar, brightness keys, touchpad gestures, power saving"
     say "  2)  Desktop   full performance, never sleeps by itself, no battery widgets"
     while :; do
-        ask "Your choice" "$default"
+        ask "Your choice" "$(if [ "$MACHINE" = laptop ]; then echo 1; else echo 2; fi)"
         case "${REPLY,,}" in
             1 | laptop) MACHINE=laptop ;;
             2 | desktop) MACHINE=desktop ;;
@@ -155,20 +182,43 @@ wm_missing() {
     fi
 }
 
-choose_wm() {           # [DEFAULT]
-    local i name note default="${1:-1}" valid
-    [ "$WM_CHOSEN" = no ] && wants wm || return 0
-    if [ $# -eq 0 ] && [ "$CONTAINER$WSL" != nono ]; then default=0; fi
-    if [ "$ASSUME_YES" = yes ]; then
-        if [ "$default" = 1 ] && wm_exists i3; then WMS=(i3); fi
-        return
+# Why this one may be no fun here
+wm_doubt() {
+    case "$1" in
+        kde | cinnamon | hyprland) ;;
+        *) return ;;
+    esac
+    if ! has_3d; then echo "slow here, without 3D graphics"
+    elif [ "$1" != hyprland ] && little_memory; then echo "slow here, with $(memory_gb) GB of memory"
     fi
+}
+
+choose_wms() {
+    local name
+    [ "$WM_CHOSEN" = no ] && wants wm || return 0
+    if [ -n "$LAST_WMS" ]; then
+        for name in $LAST_WMS; do if is_in "$name" "${WM_ALL[@]}"; then WMS+=("$name"); fi; done
+    elif [ "$CONTAINER$WSL" = nono ] && wm_exists i3; then
+        WMS=(i3)        # light, works everywhere, easy to leave
+    fi
+    [ "$ASSUME_YES" = yes ] || ask_wms
+}
+
+ask_wms() {
+    local i name note doubt default=0 valid
+    local -a numbers=()
     say ""
     say "${BOLD}Which window managers or desktops do you want?${NC}  Several are fine, for example 1,3."
+    for name in "${WMS[@]}"; do
+        for i in "${!WM_ALL[@]}"; do if [ "${WM_ALL[i]}" = "$name" ]; then numbers+=("$((i + 1))"); fi; done
+    done
+    [ "${#numbers[@]}" -eq 0 ] || default="$(comma_list "${numbers[@]}")"
     for i in "${!WM_ALL[@]}"; do
         name="${WM_ALL[i]}"
-        note="$(wm_about "$name")"
-        wm_exists "$name" || note="${YELLOW}not available for $DISTRO_NAME${NC}"
+        note="$(wm_about "$name")" doubt="$(wm_doubt "$name")"
+        if ! wm_exists "$name"; then note="${YELLOW}not available for $DISTRO_NAME${NC}"
+        elif [ -n "$doubt" ]; then note+=", ${YELLOW}$doubt${NC}"
+        fi
         say "$(printf '  %-4s%-12s%s' "$((i + 1)))" "$(wm_title "$name")" "$note")"
     done
     say "  0)  None        only the apps and tools"
@@ -184,7 +234,7 @@ choose_wm() {           # [DEFAULT]
                     wants_wm "$name" || WMS+=("$name")
                     ;;
                 *)
-                    if [[ " ${WM_ALL[*]} " == *" ${name,,} "* ]]; then wants_wm "${name,,}" || WMS+=("${name,,}")
+                    if is_in "${name,,}" "${WM_ALL[@]}"; then wants_wm "${name,,}" || WMS+=("${name,,}")
                     else valid=no
                     fi
                     ;;
@@ -199,11 +249,13 @@ choose_wm() {           # [DEFAULT]
 fill_defaults() {
     local virtual=no
     if [ "$CONTAINER$WSL" != nono ]; then virtual=yes; fi
-    case "$WANT_GPU" in
+    wants wm || WMS=()
+    case "$ASKED_GPU" in
         auto) if [ "$virtual" = yes ]; then WANT_GPUS=(); else WANT_GPUS=("${GPUS[@]}"); fi ;;
         none) WANT_GPUS=() ;;
-        *) read -ra WANT_GPUS <<<"$WANT_GPU" ;;
+        *) read -ra WANT_GPUS <<<"$ASKED_GPU" ;;
     esac
+    WANT_SOUND="$ASKED_SOUND" WANT_BLUETOOTH="$ASKED_BLUETOOTH" WANT_WIFI="$ASKED_WIFI"
     if [ "$WANT_SOUND" = auto ]; then
         if [ -n "$(sound_server)" ]; then WANT_SOUND=keep
         elif [ "${#WMS[@]}" -eq 0 ] || [ "$virtual" = yes ]; then WANT_SOUND=none
@@ -220,84 +272,99 @@ fill_defaults() {
         WANT_WIFI=no
         if [ "$virtual" = no ] && { [ "$MACHINE" = laptop ] || has_wifi; }; then WANT_WIFI=yes; fi
     fi
-    wants wm || WMS=()
 }
 
-yes_no() { if confirm "$1" "$2"; then echo yes; else echo no; fi; }
-
-change_plan() {
-    local part name now="$MACHINE"
-    local -a before=("${PARTS[@]}") numbers=()
-    header "Change the plan"
-    say "Press Enter to keep what is in brackets."
-    for part in "${!WM_ALL[@]}"; do
-        if wants_wm "${WM_ALL[part]}"; then numbers+=("$((part + 1))"); fi
-    done
-    MACHINE="" WM_CHOSEN=no PARTS=(hardware wm)
-    choose_machine "$now"
-    choose_wm "$(if [ "${#numbers[@]}" -eq 0 ]; then echo 0; else comma_list "${numbers[@]}"; fi)"
+ask_drivers() {
+    local name
     while :; do
         ask "Graphics driver: nvidia, amd, intel (several with commas) or none" "$(comma_list "${WANT_GPUS[@]}")"
-        WANT_GPU="${REPLY//,/ }"
-        for part in $WANT_GPU; do
-            case "$part" in nvidia | amd | intel | none) ;; *) continue 2 ;; esac
+        ASKED_GPU="${REPLY//,/ }"
+        for name in $ASKED_GPU; do
+            case "$name" in nvidia | amd | intel | none) ;; *) continue 2 ;; esac
         done
         break
     done
     while :; do
         ask "Sound: pipewire, pulseaudio, keep (what is there now) or none" "$WANT_SOUND"
-        case "$REPLY" in pipewire | pulseaudio | keep | none) WANT_SOUND="$REPLY"; break ;; esac
+        case "$REPLY" in pipewire | pulseaudio | keep | none) ASKED_SOUND="$REPLY"; break ;; esac
     done
-    WANT_BLUETOOTH="$(yes_no "Bluetooth?" "$WANT_BLUETOOTH")" || exit 1
-    WANT_WIFI="$(yes_no "Network and Wi-Fi with NetworkManager?" "$WANT_WIFI")" || exit 1
-    for part in "${PARTS_ALL[@]}"; do
-        case "$part" in hardware | wm) continue ;; upgrade) [ "$PACKAGES" = yes ] || continue ;; esac
-        name="$(if [[ " ${before[*]} " == *" $part "* ]]; then echo yes; else echo no; fi)"
-        if confirm "$(part_title "$part")?" "$name"; then PARTS+=("$part"); fi
+    if confirm "Bluetooth?" "$WANT_BLUETOOTH"; then ASKED_BLUETOOTH=yes; else ASKED_BLUETOOTH=no; fi
+    if confirm "Network and Wi-Fi with NetworkManager?" "$WANT_WIFI"; then ASKED_WIFI=yes; else ASKED_WIFI=no; fi
+    wants hardware || PARTS+=(hardware)
+}
+
+change_plan() {
+    say ""
+    say "${BOLD}What do you want to change?${NC}"
+    say "  1)  The kind of computer"
+    say "  2)  Window managers and desktops"
+    say "  3)  Apps and tools"
+    ! can_do_hardware || say "  4)  Drivers: graphics, sound, Bluetooth, Wi-Fi"
+    while :; do
+        ask "Your choice" 3
+        case "$REPLY" in
+            1) ask_machine ;;
+            2)
+                wants wm || PARTS+=(wm)
+                ask_wms
+                ;;
+            3) ask_apps ;;
+            4) if can_do_hardware; then ask_drivers; fi ;;
+            *) say "  Please enter one of the numbers."; continue ;;
+        esac
+        fill_defaults
+        return
     done
-    fill_defaults
 }
 
 # ── Plan ─────────────────────────────────────────────────────────
-part_title() {
-    case "$1" in
-        upgrade) echo "Upgrade the system first (recommended)" ;;
-        browsers) echo "Browsers: Firefox, Brave, LibreWolf" ;;
-        editors) echo "Editors: Neovim, Helix, VS Code" ;;
-        chat) echo "Chat: Discord, Telegram" ;;
-        media) echo "Media: OBS Studio, VLC, Spotify, Dopamine" ;;
-        notes) echo "Notes: Obsidian" ;;
-        dev) echo "Dev tools: Git, tmux, Node.js, Python, Docker, Rust, Go, Java, psql, opencode, Beekeeper Studio" ;;
-        shell) echo "Shell: fastfetch with the wolf, paths for the dev tools" ;;
-    esac
-}
-
 comma_list() { if [ $# -eq 0 ]; then echo none; else local IFS=,; echo "$*" | sed 's/,/, /g'; fi; }
 
 wm_titles() { for name; do wm_title "$name"; done | paste -sd, - | sed 's/,/, /g'; }
 
+# A row of the plan, wrapped to fit into 80 columns
+say_row() {
+    local title="$1" line
+    while IFS= read -r line; do
+        say "$(printf '  %-13s %s' "$title" "${line% }")"
+        title=""
+    done < <(fold -s -w 62 <<<"$2")
+}
+
 show_plan() {
-    local part free
+    local name
+    local -a names=()
     header "Plan for $DISTRO_NAME, user $USER_NAME"
-    say "  Computer      $MACHINE"
-    if wants wm; then say "  Desktop       $(if [ "${#WMS[@]}" -eq 0 ]; then echo none; else wm_titles "${WMS[@]}"; fi)"; fi
-    if wants hardware && [ "$PACKAGES$PM" != nonone ] && [ "$READONLY" = no ]; then
-        say "  Graphics      $(comma_list "${WANT_GPUS[@]}")"
-        say "  Sound         $(if [ "$WANT_SOUND" = keep ]; then echo "left as it is, $(sound_server)" | sed 's/, $//'; else echo "$WANT_SOUND"; fi)"
-        say "  Bluetooth     $WANT_BLUETOOTH"
-        say "  Wi-Fi         $(if [ "$WANT_WIFI" = yes ]; then echo NetworkManager; else echo "left as it is"; fi)"
+    say_row Computer "$MACHINE"
+    if wants wm; then say_row Desktop "$(if [ "${#WMS[@]}" -eq 0 ]; then echo none; else wm_titles "${WMS[@]}"; fi)"; fi
+    if wants hardware; then
+        say_row Graphics "$(comma_list "${WANT_GPUS[@]}")"
+        say_row Sound "$(if [ "$WANT_SOUND" = keep ]; then echo "left as it is, $(sound_server)" | sed 's/, $//'; else echo "$WANT_SOUND"; fi)"
+        say_row Bluetooth "$WANT_BLUETOOTH"
+        say_row Wi-Fi "$(if [ "$WANT_WIFI" = yes ]; then echo NetworkManager; else echo "left as it is"; fi)"
     fi
-    for part in "${PARTS_ALL[@]}"; do
-        case "$part" in hardware | wm) continue ;; esac
-        if wants "$part"; then say "  - $(part_title "$part")"; fi
+    for name in "${APP_GROUPS[@]}"; do
+        mapfile -t names < <(group_apps "$name")
+        [ "${#names[@]}" -eq 0 ] || say_row "$(group_title "$name")" "$(app_titles "${names[@]}")"
     done
+    [ "${#APPS[@]}" -gt 0 ] || say_row Apps none
+    if wants upgrade; then say_row System "upgraded first"; fi
     say ""
+    show_space
+    if [ "$ASSUME_YES" = yes ]; then
+        for name in "${WHY_OFF[@]}"; do say_wrapped "$YELLOW" "Left out: $name."; done
+        [ "${#WHY_OFF[@]}" -eq 0 ] || say "  To get them anyway, name what you want with --apps."
+    fi
+    mapfile -t names < <(for name in "${APPS_ASKED[@]}"; do app_possible "$name" || echo "$name"; done)
+    [ "${#names[@]}" -eq 0 ] || say_wrapped "$YELLOW" "Left out: $(app_titles "${names[@]}"), not made for $ARCH processors."
     if wants_wm hyprland && ! have Hyprland && ! offered hyprland && [ -n "$(hyprland_copr)" ]; then
         warn "$DISTRO_NAME has no Hyprland package. It will come from the community archive"
         warn "copr.fedorainfracloud.org/coprs/$(hyprland_copr), which Fedora doesn't check."
     fi
-    for part in "${WMS[@]}"; do
-        wm_exists "$part" || warn "$(wm_title "$part") will be left out: $(wm_missing)."
+    for name in "${WMS[@]}"; do
+        if ! wm_exists "$name"; then warn "$(wm_title "$name") will be left out: $(wm_missing)."
+        elif [ -n "$(wm_doubt "$name")" ]; then warn "$(wm_title "$name") will be $(wm_doubt "$name")."
+        fi
     done
     if [ "$USER_NAME" = root ] && [ "${#WMS[@]}" -gt 0 ] && [ "$CONTAINER" = no ]; then
         warn "There is no normal user, only root, and login screens don't let root in."
@@ -306,10 +373,6 @@ show_plan() {
     if [ "$LIVE_USB" = yes ]; then
         warn "This is a live system. Everything will be gone after a restart; install $DISTRO_NAME first."
     fi
-    free="$(df -Pk / 2>/dev/null | awk 'NR == 2 { print int($4 / 1048576) }')"
-    if [ "${free:-99}" -lt 15 ]; then
-        warn "Only $free GB are free on /. Everything together needs about 15 GB."
-    fi
 }
 
 # The package names behind the plan. They are read out of the functions
@@ -317,6 +380,7 @@ show_plan() {
 show_packages() {
     local key names
     local -a functions=(basics setup_flatpak)
+    for key in "${APPS[@]}"; do functions+=("get_$key"); done
     [ "$PACKAGES" = yes ] || return 0
     if wants hardware; then
         for key in "${WANT_GPUS[@]}"; do [ "$key" = nvidia ] || functions+=(setup_graphics); done
@@ -331,11 +395,12 @@ show_packages() {
         if wants_x11_wm; then functions+=(x11_tools); fi
         if wants_wayland_wm; then functions+=(wayland_tools); fi
     fi
-    if wants dev; then functions+=(dev_basics); fi
     header "Packages"
     [ -s "$STATE/index" ] || info "There are no package lists on this computer yet, so the names are unchecked."
-    declare -f "${functions[@]}" | sed -nE 's/.*(needed|extras) ([a-z0-9 -]+).*/\2/p' | tr ' ' '\n' |
-        grep '^[a-z]' | sort -u | while read -r key; do
+    # needed KEY..., extras KEY..., by_package TITLE COMMAND KEY... and app NAME pkg:KEY
+    declare -f "${functions[@]}" |
+        sed -nE 's/.*(needed|extras|by_package [A-Za-z]+ [a-z0-9]+) ([a-z0-9 -]+).*/\2/p; s/.* pkg:([a-z0-9-]+).*/\1/p' |
+        tr ' ' '\n' | grep '^[a-z]' | sort -u | while read -r key; do
         if names="$(resolve "$key")"; then say "$(printf '  %-22s %s' "$key" "$names")"
         else say "$(printf '  %-22s %s' "$key" "${YELLOW}no package in $DISTRO_NAME${NC}")"
         fi
@@ -363,11 +428,6 @@ basics() {
     extras xdg-utils
 }
 
-aur_helper() {
-    [ "$USER_NAME" != root ] || return 0
-    app "AUR helper" paru,yay pkg:paru pkg:yay aur:paru aur:yay
-}
-
 # Now that the package lists are complete: what can't be had is reported
 # once, instead of letting every step around it fail
 drop_missing_wms() {
@@ -380,7 +440,7 @@ drop_missing_wms() {
 }
 
 run_steps() {
-    local wm
+    local name
     if [ "$PACKAGES" = yes ]; then
         step "Package lists" prepare
         # Arch and its relatives only support fully upgraded systems
@@ -388,7 +448,7 @@ run_steps() {
         step "Basics" basics
     fi
     drop_missing_wms
-    if wants hardware && [ "$PACKAGES" = yes ]; then
+    if wants hardware; then
         if [ "${#WANT_GPUS[@]}" -gt 0 ]; then step "Graphics" setup_graphics; fi
         case "$WANT_SOUND" in pipewire | pulseaudio) step "Sound" setup_sound ;; esac
     fi
@@ -397,28 +457,28 @@ run_steps() {
         if wants_x11_wm || wants_wayland_wm; then step "Tools for the desktop" shared_tools; fi
         if wants_x11_wm; then step "Tools for X11" x11_tools; fi
         if wants_wayland_wm; then step "Tools for Wayland" wayland_tools; fi
-        for wm in "${WMS[@]}"; do step "$(wm_title "$wm")" "wm_$wm"; done
+        for name in "${WMS[@]}"; do step "$(wm_title "$name")" "wm_$name"; done
     fi
     # After the desktop, whose programs these tray icons can share
-    if wants hardware && [ "$PACKAGES" = yes ]; then
+    if wants hardware; then
         if [ "$WANT_BLUETOOTH" = yes ]; then step "Bluetooth" setup_bluetooth; fi
         if [ "$WANT_WIFI" = yes ]; then step "NetworkManager" setup_wifi; fi
     fi
     if [ "${#WMS[@]}" -gt 0 ] && [ "$PACKAGES" = yes ]; then step "Login screen" login_screen; fi
-    if wants hardware && [ "$PACKAGES" = yes ] && [ "$CONTAINER$WSL" = nono ]; then
-        step "Settings for a $MACHINE" "setup_$MACHINE"
-    fi
-    if wants browsers || wants editors || wants chat || wants media || wants notes || wants dev; then
-        step "Flatpak" setup_flatpak
-        if [ "$PM" = pacman ] && [ "$PACKAGES" = yes ]; then step "AUR helper" aur_helper; fi
-    fi
-    for wm in browsers editors chat media notes; do
-        if wants "$wm"; then step "$(part_title "$wm")" "install_$wm"; fi
-    done
-    if wants dev; then step "Dev tools" install_dev; fi
-    if wants shell; then step "Shell" setup_shell; fi
+    if wants hardware && [ "$CONTAINER$WSL" = nono ]; then step "Settings for a $MACHINE" "setup_$MACHINE"; fi
+    run_app_steps "${APP_GROUPS[@]}"
     # Last, because from here on the network may be a different one
-    if wants hardware && [ "$WANT_WIFI" = yes ] && [ "$PACKAGES" = yes ]; then step "Network" switch_network; fi
+    if wants hardware && [ "$WANT_WIFI" = yes ]; then step "Network" switch_network; fi
+}
+
+run_app_steps() {       # GROUP...
+    local name
+    for name; do
+        if [ -n "$(group_apps "$name")" ]; then step "$(group_title "$name")" install_group "$name"; fi
+    done
+    if ! is_in shell "${SKIPPED[@]}" && { wants_app rust || wants_app node || wants_app java || wants_app fastfetch; }; then
+        step "Startup files" startup_files
+    fi
 }
 
 clean_up() {
@@ -451,18 +511,21 @@ main() {
     cd / || exit 1
 
     detect_everything
-    [ "$PACKAGES" = yes ] || without_part upgrade
     load_names
     header "Dev Environment Setup"
     info "$DISTRO_NAME ($ARCH)"
+    show_specs
     explain_system
     if [ "$DRY_RUN" = no ] && [ "$(id -u)" -ne 0 ]; then die "This needs root rights. Start install.sh instead."; fi
     detect_user "$WANT_USER"
+    load_choices
+    decide_parts
     build_index cached
 
     choose_machine
-    choose_wm
+    choose_wms
     fill_defaults
+    choose_apps
     while :; do
         show_plan
         if [ "$DRY_RUN" = yes ]; then
@@ -481,11 +544,13 @@ main() {
     done
 
     open_log
+    save_choices
     say ""
     say "This can take up to an hour, mostly for downloads. It won't ask anything else."
     {
         echo "$DISTRO_NAME, $ARCH, $LIBC, $PM, $(init_system), user $USER_NAME"
-        echo "options: $*  (machine: ${machine:-not given} -> $MACHINE, wm: ${WMS[*]:-none})"
+        echo "options: $*  (machine: ${machine:-not given} -> $MACHINE, wm: ${WMS[*]:-none}, apps: ${APPS[*]:-none})"
+        echo "${CPU:-$ARCH}, $THREADS threads, $MEMORY MB, free: $FREE MB, needed: $NEED MB, screens: ${SCREENS[*]:-none}"
     } >>"$LOG"
     if [ "$PM" = nix ]; then run_nixos; else run_steps; fi
     print_report

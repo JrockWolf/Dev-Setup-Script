@@ -6,8 +6,8 @@
 
 # ── Applications ─────────────────────────────────────────────────
 Mod4 Return    :Exec alacritty
-Mod4 d         :Exec rofi -show drun -theme ~/.config/rofi/launcher.rasi
-Mod4 Tab       :Exec rofi -show window -theme ~/.config/rofi/launcher.rasi
+Mod4 d         :Exec ~/.config/dev-setup/session menu
+Mod4 Tab       :Exec ~/.config/dev-setup/session menu window
 
 # ── Window management ─────────────────────────────────────────────
 Mod4 Shift q   :Close

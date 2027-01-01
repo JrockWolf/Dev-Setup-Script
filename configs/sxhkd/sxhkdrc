@@ -12,11 +12,11 @@ super + Return
 
 # App launcher (rofi)
 super + d
-    rofi -show drun -theme ~/.config/rofi/launcher.rasi
+    ~/.config/dev-setup/session menu
 
 # Window switcher
 super + Tab
-    rofi -show window -theme ~/.config/rofi/launcher.rasi
+    ~/.config/dev-setup/session menu window
 
 # File manager
 super + e

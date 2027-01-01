@@ -6,15 +6,21 @@
 --  Hyprland switched from hyprland.conf to Lua in 0.55 and dropped the
 --  old format in 0.57. install.sh deploys this file or hyprland.conf,
 --  whichever the installed version reads.
---  Blocks marked [laptop] / [desktop] are kept or dropped by install.sh
+--  Blocks marked [laptop], [desktop], [weak] and so on are kept or dropped
+--  by install.sh
 -- ================================================================
 
 local session = "$HOME/.config/dev-setup/session"
 local run     = hl.dsp.exec_cmd
 
 -- ── Monitor ──────────────────────────────────────────────────────
--- High-resolution screen with tiny text? Use scale = "auto" or 1.5
+-- Everything too small or too large? Change the scale, for example to 1.5
+-- [normal-screen]
 hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1 })
+-- [/normal-screen]
+-- [sharp-screen]
+hl.monitor({ output = "", mode = "preferred", position = "auto", scale = "auto" })
+-- [/sharp-screen]
 
 -- ── Wayland environment variables ────────────────────────────────
 hl.env("XCURSOR_SIZE", "24")
@@ -70,18 +76,23 @@ hl.config({
     decoration = {
         rounding = 4,
         blur = {
-            -- [laptop]
-            enabled  = false, -- looks nice, but costs battery
-            -- [/laptop]
-            -- [desktop]
+            -- [no-blur]
+            enabled  = false, -- looks nice, but costs battery and needs a strong graphics card
+            -- [/no-blur]
+            -- [blur]
             enabled  = true,
-            -- [/desktop]
+            -- [/blur]
             size     = 6,
             passes   = 2,
             vibrancy = 0.17,
         },
         shadow = {
+            -- [weak]
+            enabled        = false,
+            -- [/weak]
+            -- [strong]
             enabled        = true,
+            -- [/strong]
             range          = 12,
             render_power   = 3,
             color          = "rgba(4b0082cc)",
@@ -89,7 +100,12 @@ hl.config({
         },
     },
 
+    -- [weak]
+    animations = { enabled = false },
+    -- [/weak]
+    -- [strong]
     animations = { enabled = true },
+    -- [/strong]
 
     -- ── Layouts ──────────────────────────────────────────────────
     dwindle = { preserve_split = true },

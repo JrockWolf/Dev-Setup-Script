@@ -24,37 +24,48 @@ Dev Environment Setup for Linux
 
   curl -fsSL https://raw.githubusercontent.com/$REPO/$REF/install.sh | sh
 
-With options:
+Looks at the computer, suggests what suits it, and asks what you want. With
+options it asks less:
 
   curl -fsSL https://raw.githubusercontent.com/$REPO/$REF/install.sh | sh -s -- --laptop --wm sway
 
-  --laptop, --desktop   the kind of computer. Without it you are asked; the
-                        default comes from the hardware.
+  --laptop, --desktop   the kind of computer (default: has it a battery?)
       laptop            battery in the bar and warnings when it runs low,
                         brightness keys, touchpad gestures, power saving,
                         suspend when idle on battery
       desktop           full performance, never sleeps by itself, NumLock on
   --wm NAME,...         i3 sway hyprland bspwm awesome qtile fluxbox dwm
                         kde xfce cinnamon, or none (default: i3)
+  --apps NAME,...       only these apps and tools, or all, or none
+                        (default: whatever suits memory, disk and processor)
+      browsers          firefox brave librewolf
+      editors           neovim helix vscode
+      chat              discord telegram
+      media             obs vlc spotify dopamine
+      notes             obsidian
+      dev               tools (compiler, make, git, git-lfs, tmux, jq, httpie)
+                        python node rust go java docker psql opencode
+                        beekeeper, and paru on Arch
+      shell             fastfetch
+  --skip NAME,...       leave out apps, whole groups of them, or these parts:
+                        upgrade (of the system), hardware (drivers, power,
+                        network), wm
+  --only NAME,...       do nothing but these apps, groups or parts
   --gpu NAME,...        nvidia amd intel none (default: what is built in)
   --sound NAME          pipewire pulseaudio keep none (default: keep what is
                         there, otherwise PipeWire)
   --bluetooth yes|no    default: yes on laptops and if there is an adapter
   --wifi yes|no         NetworkManager; default: yes on laptops and if there
                         is a Wi-Fi card
-  --skip PART,...       leave something out
-  --only PART,...       do nothing else
-      parts             upgrade hardware wm browsers editors chat media
-                        notes dev shell
   --user NAME           who gets the configs (default: who starts this)
   -y, --yes             ask nothing and take the defaults
-  --dry-run             show the plan and the package names, change nothing
+  --dry-run             only show the plan and the package names, change nothing
   -v, --verbose         show everything the commands print
   -h, --help            this text
 
 Everything is logged to /var/log/dev-setup.log. Config files that exist
-already are kept in ~/.config/dev-setup/backup. Running it again is safe and
-only does what is missing.
+already are kept in ~/.config/dev-setup/backup. Running it again is safe: it
+suggests what you chose the last time and only installs what is missing.
 EOF
 }
 
@@ -90,6 +101,7 @@ as_root() {
         ${HTTP_PROXY:+HTTP_PROXY="$HTTP_PROXY"} ${HTTPS_PROXY:+HTTPS_PROXY="$HTTPS_PROXY"} \
         ${no_proxy:+no_proxy="$no_proxy"} ${NO_PROXY:+NO_PROXY="$NO_PROXY"} \
         ${DEV_SETUP_SYSFS:+DEV_SETUP_SYSFS="$DEV_SETUP_SYSFS"} \
+        ${DEV_SETUP_PROCFS:+DEV_SETUP_PROCFS="$DEV_SETUP_PROCFS"} \
         ${TERM:+TERM="$TERM"} ${NO_COLOR:+NO_COLOR="$NO_COLOR"} "$@"
     if has sudo && { sudo -n true 2>/dev/null || sudo -v; }; then sudo "$@"
     elif has doas && ! doas -n true 2>&1 | grep -q 'not permitted'; then doas "$@"
@@ -165,7 +177,7 @@ main() {
         case "$arg" in
             -h | --help) usage; exit 0 ;;
             -y | --yes) asks=no ;;
-            --dry-run) asks=no dry=yes ;;
+            --dry-run) dry=yes ;;
         esac
     done
     [ "$(uname -s)" = Linux ] || fail "This is for Linux, and this computer runs $(uname -s)."
@@ -176,6 +188,7 @@ main() {
     if [ "$asks" = no ]; then exec 4</dev/null
     elif [ -t 0 ]; then exec 4<&0
     elif ( : </dev/tty ) 2>/dev/null; then exec 4</dev/tty
+    elif [ "$dry" = yes ]; then exec 4</dev/null; set -- --yes "$@"
     else fail "There is no terminal to ask questions on. Add --yes to take the defaults, see --help."
     fi
 

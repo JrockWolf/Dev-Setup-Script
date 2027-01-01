@@ -3,7 +3,9 @@
 # ================================================================
 
 session.screen0.toolbar.visible:            true
+! [scaled]
 session.screen0.toolbar.height:             28
+! [/scaled]
 session.screen0.toolbar.placement:          TopCenter
 session.screen0.toolbar.autoHide:           false
 session.screen0.toolbar.maxOver:            false

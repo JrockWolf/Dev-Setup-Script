@@ -42,6 +42,7 @@ xserver              apt=xorg dnf=xorg-x11-server-Xorg|x11-server-xorg pacman=xo
 xinit                dnf=xorg-x11-xinit|xinit pacman=xorg-xinit
 xrandr               apt=x11-xserver-utils dnf=xrandr|xorg-x11-server-utils pacman=xorg-xrandr
 xset                 apt=x11-xserver-utils dnf=xset|xorg-x11-server-utils pacman=xorg-xset
+xrdb                 apt=x11-xserver-utils dnf=xrdb|xorg-x11-server-utils pacman=xorg-xrdb
 xsetroot             apt=x11-xserver-utils dnf=xsetroot|xorg-x11-server-utils pacman=xorg-xsetroot
 xprop                apt=x11-utils dnf=xprop|xorg-x11-utils pacman=xorg-xprop
 setxkbmap            apt=x11-xkb-utils dnf=setxkbmap|xorg-x11-xkb-utils pacman=xorg-setxkbmap

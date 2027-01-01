@@ -96,7 +96,7 @@ static const char *dmenucmd[] = {
 static const char *termcmd[] = { "alacritty", NULL };
 static const char *roficmd[] = {
     "/bin/sh", "-c",
-    "rofi -show drun -theme ~/.config/rofi/launcher.rasi", NULL
+    "~/.config/dev-setup/session menu", NULL
 };
 
 static const Key keys[] = {

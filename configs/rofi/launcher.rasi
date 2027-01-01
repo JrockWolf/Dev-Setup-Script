@@ -19,7 +19,12 @@ window {
     border:           2px;
     border-color:     #9b30ff;
     border-radius:    10px;
+/* [normal-screen] */
     width:            480px;
+/* [/normal-screen] */
+/* [sharp-screen] */
+    width:            27em;
+/* [/sharp-screen] */
     padding:          0px;
 }
 
@@ -90,7 +95,12 @@ element alternate normal {
 
 element-icon {
     background-color: transparent;
+/* [normal-screen] */
     size:             24px;
+/* [/normal-screen] */
+/* [sharp-screen] */
+    size:             1.4em;
+/* [/sharp-screen] */
 }
 
 element-text {

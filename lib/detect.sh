@@ -3,8 +3,9 @@
 #  What are we running on? Only looks, never changes anything.
 # ================================================================
 
-# Tests point this at a made-up machine
+# Tests point these at a made-up machine
 SYS="${DEV_SETUP_SYSFS:-/sys}"
+PROC="${DEV_SETUP_PROCFS:-/proc}"
 
 read_first() { head -n 1 "$1" 2>/dev/null; }
 
@@ -150,6 +151,7 @@ detect_user() {
     local name="$1" entry
     local -a people
     [ -n "$name" ] || name="${DEV_SETUP_USER:-${SUDO_USER:-${DOAS_USER:-}}}"
+    if [ -z "$name" ] && [ "$(id -u)" -ne 0 ]; then name="$(id -un)"; fi     # only a dry run
     if [ -z "$name" ] || { [ "$name" = root ] && [ -z "$1" ]; }; then
         name="$(logname 2>/dev/null)"
     fi
@@ -238,6 +240,32 @@ nvidia_generation() {
     fi
 }
 
+# The model as it is known in shops, if this system has the list of names
+gpu_name() {    # VENDOR DEVICE, for example 0x10de 0x2504
+    local list name
+    for list in /usr/share/hwdata/pci.ids /usr/share/misc/pci.ids; do
+        [ -r "$list" ] || continue
+        name="$(awk -v vendor="${1#0x}" -v device="${2#0x}" '
+            /^[0-9a-f]/ { if (inside) exit; inside = ($1 "" == vendor ""); next }
+            inside && /^\t[0-9a-f]/ && $1 "" == device "" { sub(/^\t[0-9a-f]+ +/, ""); print; exit }' "$list")"
+        case "$name" in *"["*"]"*) name="${name##*\[}"; name="${name%%\]*}" ;; esac
+        echo "$name"
+        return
+    done
+}
+
+# Can something here draw in 3D? Virtual machines mostly just pretend to.
+has_3d() {
+    local node driver
+    [ "${#GPUS[@]}" -eq 0 ] || return 0
+    for node in "$SYS"/class/drm/renderD*; do       # not on PCI, as in ARM computers
+        [ -e "$node" ] || continue
+        driver="$(readlink "$node/device/driver")"
+        case "${driver##*/}" in virtio* | vmwgfx | qxl | bochs* | vkms | vgem | simple*) ;; *) return 0 ;; esac
+    done
+    return 1
+}
+
 has_wifi() {
     local path
     for path in "$SYS"/class/net/*/wireless "$SYS"/class/net/*/phy80211; do
@@ -253,10 +281,133 @@ has_bluetooth() {
     return 1
 }
 
+# ── How strong is it? ────────────────────────────────────────────
+# Fills CPU, THREADS, MEMORY (in MB) and SCREENS
+detect_specs() {
+    CPU="$(sed -nE 's/^(model name|Model|Hardware)[[:space:]]*: *//p' "$PROC/cpuinfo" 2>/dev/null | head -n 1 |
+        sed -E 's/\((R|TM|r|tm)\)//g; s/ @ .*//; s/ (CPU|Processor)//g; s/ [0-9]+-Core//; s/ (with|w\/) .*//
+            s/  +/ /g; s/ +$//')"
+    THREADS="$(grep -c '^processor' "$PROC/cpuinfo" 2>/dev/null)"
+    ((${THREADS:-0} > 0)) || THREADS="$(nproc 2>/dev/null || echo 1)"
+    MEMORY="$(awk '/^MemTotal:/ { print int($2 / 1024) }' "$PROC/meminfo" 2>/dev/null)"
+    MEMORY="${MEMORY:-4000}"
+    detect_screens
+}
+
+# As it says on the box. A part is always reserved, so Linux sees less.
+memory_gb() {
+    local gb=$(((MEMORY + 1023) / 1024))
+    ((gb <= 24)) || gb=$(((gb + 7) / 8 * 8))
+    echo "$gb"
+}
+
+# The screens that are connected: name, width, height, pixels per inch (0 if
+# the screen doesn't tell its size)
+detect_screens() {
+    local connector name mode cm ppi width height
+    SCREENS=()
+    for connector in "$SYS"/class/drm/card*-*; do
+        [ "$(read_first "$connector/status")" = connected ] || continue
+        mode="$(read_first "$connector/modes")"
+        [[ "$mode" =~ ^([0-9]+)x([0-9]+) ]] || continue
+        width="${BASH_REMATCH[1]}" height="${BASH_REMATCH[2]}"
+        name="${connector##*/}"
+        # Width and height in cm. Projectors say 0, and some TVs give their
+        # format (16:9) in place of the size.
+        cm="$(od -An -tu1 -j21 -N2 "$connector/edid" 2>/dev/null | tr -s ' ' | sed 's/^ //; s/ $//')"
+        case "$cm" in
+            "" | "0 "* | *" 0" | "16 9" | "16 10") ppi=0 ;;
+            *) ppi=$((width * 254 / (${cm% *} * 100))) ;;
+        esac
+        SCREENS+=("${name#card*-} $width $height $ppi")
+    done
+}
+
+# How large things have to be on each screen so that they can be read, in
+# percent. Smallest first.
+screen_scales() {
+    local screen name width height ppi short
+    for screen in "${SCREENS[@]}"; do
+        read -r name width height ppi <<<"$screen"
+        short=$((width < height ? width : height))
+        if ((ppi >= 230 && short >= 1440)); then echo 200
+        elif ((ppi >= 200 && short >= 1080 || ppi >= 140 && short >= 1400)); then echo 150
+        else echo 100
+        fi
+    done | sort -n
+}
+
+# X11 has one setting for all screens, so the one that needs the least counts
+x11_scale() {
+    local dpi
+    dpi="$(sed -nE 's/^Xft\.dpi:[[:space:]]*([0-9]+).*/\1/p' "$USER_HOME/.Xresources" 2>/dev/null | tail -n 1)"
+    if [ -n "$dpi" ]; then echo $((dpi * 100 / 96)); else screen_scales | head -n 1 | grep . || echo 100; fi
+}
+
+little_memory() { ((MEMORY < 2900)); }      # less than 3 GB
+
+# Too little for blur, animations and the like
+is_weak() { ! has_3d || little_memory || ((THREADS < 2)); }
+
+# The blocks in the config files that are meant for this computer
+machine_tags() {
+    echo "$MACHINE"
+    if is_weak; then echo weak; else echo strong; fi
+    # The graphics part of a Raspberry Pi and the like is not up to blur
+    if is_weak || [ "$MACHINE" = laptop ] || [ "${#GPUS[@]}" -eq 0 ]; then echo no-blur; else echo blur; fi
+    if screen_scales | grep -qv 100; then echo sharp-screen; else echo normal-screen; fi
+}
+
+show_specs() {
+    local screen name width height ppi device gpus="" screens=""
+    for device in "$SYS"/bus/pci/devices/*; do
+        case "$(read_first "$device/class")" in 0x03*) ;; *) continue ;; esac
+        name="$(gpu_name "$(read_first "$device/vendor")" "$(read_first "$device/device")")"
+        case "$(read_first "$device/vendor")" in
+            0x10de) name="NVIDIA $name" ;;
+            0x1002) name="AMD $name" ;;
+            0x8086) name="Intel $name" ;;
+        esac
+        [ -z "$name" ] || gpus+="${gpus:+, }${name% }"
+    done
+    for screen in "${SCREENS[@]}"; do
+        read -r name width height ppi <<<"$screen"
+        screens+="${screens:+, }${width}x$height"
+        ((ppi == 0)) || screens+=" ($ppi dots per inch)"
+    done
+    info "Processor: ${CPU:-$ARCH}, $THREADS threads"
+    info "Memory: $(memory_gb) GB, free disk space: $(in_gb "$(free_space "$(system_folder)")")"
+    if [ -n "$gpus" ]; then info "Graphics: $gpus"
+    elif ! has_3d; then info "Graphics: nothing that can draw in 3D"
+    fi
+    [ -z "$screens" ] || info "Screen: $screens"
+}
+
+# Where most of what gets installed ends up
+system_folder() {
+    if [ "$PM" = nix ]; then echo /nix
+    elif [ "$READONLY" = yes ]; then echo /var
+    else echo /usr
+    fi
+}
+
+# Megabytes that are free where this folder is, and the disk it is on
+free_space() { df -Pk "$1" 2>/dev/null | awk 'NR == 2 { print int($4 / 1024) }'; }
+disk_of() { df -Pk "$1" 2>/dev/null | awk 'NR == 2 { print $1 }'; }
+
+in_gb() {       # MEGABYTES
+    local tenths=$((($1 * 10 + 512) / 1024))
+    if (($1 < 950)); then echo "$1 MB"
+    elif ((tenths < 100)); then echo "$((tenths / 10)).$((tenths % 10)) GB"
+    else echo "$(((tenths + 5) / 10)) GB"
+    fi
+}
+
 detect_everything() {
     detect_distro
     detect_arch
     detect_environment
     detect_machine
     detect_gpus
+    detect_specs
 }

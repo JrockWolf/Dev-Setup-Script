@@ -62,7 +62,9 @@ beautiful.border_focus         = c.purple
 beautiful.border_marked        = c.purple_d
 beautiful.wibar_bg             = c.bg_panel
 beautiful.wibar_fg             = c.fg
+-- [scaled]
 beautiful.wibar_height         = 28
+-- [/scaled]
 beautiful.taglist_bg_focus     = c.purple_d
 beautiful.taglist_fg_focus     = c.fg
 beautiful.taglist_bg_urgent    = c.urgent
@@ -176,7 +178,9 @@ local function make_bar(s)
     s.wibar = awful.wibar({
         position = "top",
         screen   = s,
+        -- [scaled]
         height   = 28,
+        -- [/scaled]
         bg       = c.bg_panel,
         fg       = c.fg,
     })
@@ -233,12 +237,8 @@ local globalkeys = gears.table.join(
 
     -- Terminal + launcher
     awful.key({ modkey }, "Return", function() awful.spawn(terminal) end),
-    awful.key({ modkey }, "d", function()
-        awful.spawn("rofi -show drun -theme " .. os.getenv("HOME") .. "/.config/rofi/launcher.rasi")
-    end),
-    awful.key({ modkey }, "Tab", function()
-        awful.spawn("rofi -show window -theme " .. os.getenv("HOME") .. "/.config/rofi/launcher.rasi")
-    end),
+    awful.key({ modkey }, "d",   function() awful.spawn(session .. " menu") end),
+    awful.key({ modkey }, "Tab", function() awful.spawn(session .. " menu window") end),
 
     -- Layout cycle (Shift+space toggles floating, like in the other WMs)
     awful.key({ modkey }, "space",            function() awful.layout.inc( 1) end),

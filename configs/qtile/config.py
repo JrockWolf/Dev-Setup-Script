@@ -70,10 +70,8 @@ keys = [
 
     # Apps
     Key([mod], "Return", lazy.spawn("alacritty")),
-    Key([mod], "d",      lazy.spawn(
-        f"rofi -show drun -theme {os.environ['HOME']}/.config/rofi/launcher.rasi")),
-    Key([mod], "Tab",    lazy.spawn(
-        f"rofi -show window -theme {os.environ['HOME']}/.config/rofi/launcher.rasi")),
+    Key([mod], "d",      lazy.spawn(f"{SESSION} menu")),
+    Key([mod], "Tab",    lazy.spawn(f"{SESSION} menu window")),
 
     # Kill
     Key([mod, "shift"], "q", lazy.window.kill()),
@@ -145,8 +143,10 @@ layouts = [
 # ── Widget helpers ────────────────────────────────────────────────
 widget_defaults = dict(
     font       = "monospace",
+    # [scaled]
     fontsize   = 12,
     padding    = 4,
+    # [/scaled]
     foreground = FG,
     background = BG_PANEL,
 )
@@ -233,10 +233,12 @@ screens = [
                     urgent_alert_method     = "block",
                     urgent_border           = URGENT,
                     rounded                 = False,
+                    # [scaled]
                     padding                 = 6,
                     margin_x                = 0,
                     font                    = "monospace",
                     fontsize                = 12,
+                    # [/scaled]
                     borderwidth             = 2,
                     use_mouse_wheel         = False,
                 ),
@@ -244,7 +246,9 @@ screens = [
                 widget.WindowName(foreground=FG_DIM, max_chars=50),
                 widget.Spacer(),
                 _icon(CLOCK),
+                # [scaled]
                 widget.Clock(format="%H:%M", foreground=PURPLE_G, fontsize=13),
+                # [/scaled]
                 widget.Spacer(length=6),
                 _sep(),
                 _icon(CPU), widget.CPU(format="{load_percent:2.0f}%", foreground=FG, update_interval=2),
@@ -265,11 +269,15 @@ screens = [
                 # [laptop]
                 *_battery(),
                 # [/laptop]
-                widget.Systray(background=BG_PANEL, padding=4),
+                # [scaled]
+                widget.Systray(background=BG_PANEL, icon_size=20, padding=4),
+                # [/scaled]
                 widget.Spacer(length=4),
                 _layout_icon(),
             ],
+            # [scaled]
             28,
+            # [/scaled]
             background   = BG_PANEL,
             border_width = [0, 0, 2, 0],
             border_color = [BG_PANEL, BG_PANEL, PURPLE_D, BG_PANEL],

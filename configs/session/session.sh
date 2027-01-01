@@ -7,6 +7,7 @@
 #
 #    session start <wm>      compositor, notifications, tray applets, ...
 #    session wallpaper <wm>  ~/.config/<wm>/wallpaper.{jpg,png}, else black
+#    session menu [window]   the app launcher, or the list of open windows
 #    session lock            lock the screen now
 #    session idle-suspend    suspend, but only when running on battery
 #    session battery         "82%", "82%+" while charging, or nothing
@@ -160,6 +161,17 @@ wallpaper() {
     fi
 }
 
+# ── Launcher ─────────────────────────────────────────────────────
+menu() {
+    set -- -show "$1" -theme "$CONFIG/rofi/launcher.rasi"
+    # rofi ignores the setting that makes other X11 programs larger
+    dpi=""
+    on_wayland || ! have xrdb ||
+        dpi="$(xrdb -query 2>/dev/null | sed -n 's/^Xft\.dpi:[^0-9]*\([0-9]*\).*/\1/p')"
+    [ -z "$dpi" ] || set -- "$@" -dpi "$dpi"
+    exec rofi "$@"
+}
+
 # ── Startup ──────────────────────────────────────────────────────
 # The dialog that asks for your password when an app needs admin rights.
 # Every distro keeps the program somewhere else.
@@ -253,6 +265,7 @@ dwm_status() {
 case "${1:-}" in
     start)         start "${2:-wm}" ;;
     wallpaper)     wallpaper "${2:-wm}" ;;
+    menu)          menu "${2:-drun}" ;;
     lock)          lock ;;
     idle-suspend)  idle_suspend ;;
     battery)       battery ;;

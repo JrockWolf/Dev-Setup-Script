@@ -1,8 +1,9 @@
 # shellcheck shell=bash
 # ================================================================
-#  Browsers, editors, chat, media and notes
+#  Browsers, editors, chat, media and notes. What there is, and what
+#  the commands are called, stands in choices.sh.
 #
-#    app NAME COMMANDS METHOD...
+#    app NAME METHOD...
 #
 #  Tries the methods in order until one works:
 #    pkg:KEY              the distro's own package
@@ -12,12 +13,9 @@
 # ================================================================
 
 app() {
-    local name="$1" commands="$2" command method from
-    shift 2
-    for command in ${commands//,/ }; do
-        if have "$command" && ! only_a_stub "$command"; then ok "$name" "was already there"; return; fi
-    done
-    command="${commands%%,*}"
+    local name="${APP_TITLE[$1]}" command="${APP_COMMANDS[$1]%%,*}" method from
+    if app_there "$1"; then ok "$name" "was already there"; return; fi
+    shift
     for method; do
         echo "+ $name: trying $method"
         case "$method" in
@@ -37,12 +35,9 @@ app() {
 }
 
 # Some of Ubuntu's commands do nothing but complain that their snap is missing
-only_a_stub() { [ ! -x "/snap/bin/$1" ] && grep -qs "requires the $1 snap" "$(command -v "$1")"; }
-
-only_x86_64() {
-    [ "$ARCH" = x86_64 ] && return 0
-    skipped "$1" "only made for x86_64 computers, this one is $ARCH"
-    return 1
+only_a_stub() {
+    [ "$IS_UBUNTU" = yes ] && [ ! -x "/snap/bin/$1" ] &&
+        head -c 1000 "$(command -v "$1")" 2>/dev/null | grep -q "requires the $1 snap"
 }
 
 # ── Browsers ─────────────────────────────────────────────────────
@@ -83,10 +78,10 @@ librewolf_repository() {
     esac && pm_install librewolf
 }
 
-install_browsers() {
-    app Firefox firefox,firefox-esr firefox_package mozilla_repository flatpak:org.mozilla.firefox
-    app Brave brave-browser,brave pkg:brave-browser brave_repository aur:brave-bin flatpak:com.brave.Browser
-    app LibreWolf librewolf flatpak:io.gitlab.librewolf-community pkg:librewolf aur:librewolf-bin librewolf_repository
+get_firefox() { app firefox firefox_package mozilla_repository flatpak:org.mozilla.firefox; }
+get_brave() { app brave pkg:brave-browser brave_repository aur:brave-bin flatpak:com.brave.Browser; }
+get_librewolf() {
+    app librewolf flatpak:io.gitlab.librewolf-community pkg:librewolf aur:librewolf-bin librewolf_repository
 }
 
 # ── Editors ──────────────────────────────────────────────────────
@@ -143,15 +138,21 @@ REPO
     esac && pm_install code
 }
 
-install_editors() {
-    # Debian and Ubuntu ship Neovim versions too old for most plugins
-    if [ "$PM" = apt ]; then app Neovim nvim neovim_release pkg:neovim
-    else app Neovim nvim pkg:neovim neovim_release
+get_neovim() {
+    # Debian and Ubuntu ship versions that are too old for most plugins
+    if [ "$PM" = apt ]; then app neovim neovim_release pkg:neovim
+    else app neovim pkg:neovim neovim_release
     fi
-    app Helix hx,helix pkg:helix helix_release flatpak:com.helix_editor.Helix
+}
+
+get_helix() {
+    app helix pkg:helix helix_release flatpak:com.helix_editor.Helix
     # Arch calls the command "helix", everyone else "hx"
     if have helix && ! have hx; then mkdir -p /usr/local/bin; ln -sf "$(command -v helix)" /usr/local/bin/hx; fi
-    app "VS Code" code,code-oss vscode_repository aur:visual-studio-code-bin flatpak:com.visualstudio.code pkg:vscode
+}
+
+get_vscode() {
+    app vscode vscode_repository aur:visual-studio-code-bin flatpak:com.visualstudio.code pkg:vscode
 }
 
 # ── Chat ─────────────────────────────────────────────────────────
@@ -162,12 +163,8 @@ discord_download() {
     pm_install_file "$STATE/discord.deb"
 }
 
-install_chat() {
-    if only_x86_64 Discord; then
-        app Discord discord,Discord pkg:discord flatpak:com.discordapp.Discord discord_download
-    fi
-    app Telegram telegram-desktop,Telegram flatpak:org.telegram.desktop pkg:telegram-desktop
-}
+get_discord() { app discord pkg:discord flatpak:com.discordapp.Discord discord_download; }
+get_telegram() { app telegram flatpak:org.telegram.desktop pkg:telegram-desktop; }
 
 # ── Media ────────────────────────────────────────────────────────
 dopamine_release() {
@@ -201,18 +198,12 @@ dopamine_appimage() {
         "$(find /opt/dopamine -maxdepth 1 -name '*.png' | head -n 1)" >/usr/local/share/applications/dopamine.desktop
 }
 
-install_media() {
-    app "OBS Studio" obs pkg:obs-studio flatpak:com.obsproject.Studio
-    app VLC vlc pkg:vlc flatpak:org.videolan.VLC
-    if only_x86_64 Spotify; then
-        app Spotify spotify,spotify-launcher flatpak:com.spotify.Client pkg:spotify
-    fi
-    if only_x86_64 Dopamine; then
-        app Dopamine dopamine dopamine_release aur:dopamine-bin dopamine_appimage flatpak:io.github.digimezzo.dopamine
-    fi
+get_obs() { app obs pkg:obs-studio flatpak:com.obsproject.Studio; }
+get_vlc() { app vlc pkg:vlc flatpak:org.videolan.VLC; }
+get_spotify() { app spotify flatpak:com.spotify.Client pkg:spotify; }
+get_dopamine() {
+    app dopamine dopamine_release aur:dopamine-bin dopamine_appimage flatpak:io.github.digimezzo.dopamine
 }
 
 # ── Notes ────────────────────────────────────────────────────────
-install_notes() {
-    app Obsidian obsidian flatpak:md.obsidian.Obsidian pkg:obsidian
-}
+get_obsidian() { app obsidian flatpak:md.obsidian.Obsidian pkg:obsidian; }

@@ -1,41 +1,42 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2016  # $HOME in single quotes is for the user's shell
 # ================================================================
-#  Programming languages, dev tools, fastfetch and the shell
+#  Programming languages, dev tools, fastfetch and the startup files
 #  Node, Rust and Java go into the user's home folder, not the system.
 # ================================================================
 
-install_dev() {
-    dev_basics
-    dev_node
-    dev_docker
-    dev_rust
-    dev_go
-    dev_java
-    dev_opencode
-    case "$ARCH" in
-        x86_64 | aarch64) app "Beekeeper Studio" beekeeper-studio flatpak:io.beekeeperstudio.Studio ;;
-        *) skipped "Beekeeper Studio" "not made for $ARCH" ;;
-    esac
-}
-
-dev_basics() {
+get_tools() {
     local name found=""
-    needed compiler make git git-lfs tmux python psql curl wget jq httpie
+    needed compiler make git git-lfs tmux curl wget jq httpie
     extras pkg-config openssl-headers
     if have git-lfs; then git lfs install --system --skip-repo; fi
-    for name in gcc make git git-lfs tmux python3 psql jq http; do
+    for name in gcc make git git-lfs tmux jq http; do
         if have "$name"; then found+="${found:+, }$name"; fi
     done
     [ -z "$found" ] || ok "Command line tools" "$found"
 }
+
+# by_package TITLE COMMAND KEY...      what only the distro itself has
+by_package() {
+    local title="$1" command="$2"
+    shift 2
+    needed "$@"
+    if have "$command"; then ok "$title" "$("$command" --version 2>/dev/null | first_version)"
+    elif [ "$PACKAGES" = no ]; then skipped "$title" "install it with your package manager"
+    fi
+}
+
+get_python() { by_package Python python3 python; }
+get_psql() { by_package psql psql psql; }
+get_beekeeper() { app beekeeper flatpak:io.beekeeperstudio.Studio; }
+get_paru() { app paru pkg:paru pkg:yay aur:paru aur:yay; }
 
 # ── Node.js ──────────────────────────────────────────────────────
 with_node() {
     as_user bash -c 'export NVM_DIR="$HOME/.nvm"; [ ! -s "$NVM_DIR/nvm.sh" ] || . "$NVM_DIR/nvm.sh"; "$@"' bash "$@"
 }
 
-dev_node() {
+get_node() {
     local version
     case "$LIBC:$ARCH" in
         glibc:x86_64 | glibc:aarch64 | glibc:ppc64le | glibc:s390x) ;;
@@ -60,7 +61,7 @@ dev_node() {
     fi
 }
 
-dev_opencode() {
+get_opencode() {
     if have opencode || [ -x "$USER_HOME/.opencode/bin/opencode" ] || with_node which opencode >/dev/null 2>&1; then
         ok opencode "was already there"
         return
@@ -98,7 +99,7 @@ docker_repository() {
     esac && pm_install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 }
 
-dev_docker() {
+get_docker() {
     local from="was already there"
     if have docker && docker --version 2>/dev/null | grep -qi podman; then
         ok Docker "Podman answers to the docker command here"
@@ -134,7 +135,8 @@ dev_docker() {
 }
 
 # ── Rust ─────────────────────────────────────────────────────────
-dev_rust() {
+get_rust() {
+    needed compiler         # Rust has no linker of its own
     if [ ! -x "$USER_HOME/.cargo/bin/rustup" ]; then
         fetch https://static.rust-lang.org/rustup/rustup-init.sh "$STATE/rustup.sh" &&
             as_user sh -s -- -y --no-modify-path <"$STATE/rustup.sh" ||
@@ -162,14 +164,14 @@ go_release() {
     ln -sf /usr/local/go/bin/go /usr/local/go/bin/gofmt /usr/local/bin/
 }
 
-dev_go() {
+get_go() {
     if [ -x /usr/local/go/bin/go ] && ! have go; then
         mkdir -p /usr/local/bin
         ln -sf /usr/local/go/bin/go /usr/local/go/bin/gofmt /usr/local/bin/
     fi
     # Debian and Ubuntu are often a year or more behind
-    if [ "$PM" = apt ]; then app Go go go_release pkg:go
-    else app Go go pkg:go go_release
+    if [ "$PM" = apt ]; then app go go_release pkg:go
+    else app go pkg:go go_release
     fi
 }
 
@@ -178,7 +180,7 @@ with_sdkman() {
     as_user env PAGER=cat bash -c '. "$HOME/.sdkman/bin/sdkman-init.sh" && eval "$1"' bash "$1"
 }
 
-dev_java() {
+get_java() {
     local version=""
     case "$LIBC:$ARCH" in
         glibc:x86_64 | glibc:aarch64)
@@ -208,64 +210,80 @@ fastfetch_release() {
         release_tarball "$url/fastfetch-linux-$arch-polyfilled.tar.gz" /opt/fastfetch usr/bin/fastfetch fastfetch
 }
 
-install_fastfetch() {
-    app fastfetch fastfetch pkg:fastfetch fastfetch_release
+get_fastfetch() {
+    app fastfetch pkg:fastfetch fastfetch_release
     put fastfetch/config.jsonc .config/fastfetch/config.jsonc
     put fastfetch/wolf.txt .config/fastfetch/wolf.txt
 }
 
-# ── Shell ────────────────────────────────────────────────────────
+# ── Startup files of the shell ───────────────────────────────────
+# Here the shell learns where Rust, Node.js and Java are, and fastfetch
+# greets. Only what was chosen now, or is there from an earlier run.
 SHELL_BEGIN='# >>> dev-setup >>>'
 SHELL_END='# <<< dev-setup <<<'
 
 # Adds the lines from stdin, unless the file already does this by itself
 shell_part() { grep -qF -- "$1" "$STATE/shell" && cat >/dev/null || cat; }
 
+in_shell() {        # APP FILE
+    wants_app "$1" || [ -e "$USER_HOME/$2" ]
+}
+
 shell_lines() {
-    shell_part cargo/env <<'EOF'
+    if in_shell rust .cargo/env; then shell_part cargo/env <<'EOF'
 # Rust
 if [ -f "$HOME/.cargo/env" ]; then . "$HOME/.cargo/env"; fi
 EOF
-    shell_part nvm.sh <<'EOF'
+    fi
+    if in_shell node .nvm/nvm.sh; then shell_part nvm.sh <<'EOF'
 # Node.js
 export NVM_DIR="$HOME/.nvm"
 if [ -s "$NVM_DIR/nvm.sh" ]; then . "$NVM_DIR/nvm.sh"; fi
 if [ -s "$NVM_DIR/bash_completion" ]; then . "$NVM_DIR/bash_completion"; fi
 EOF
-    shell_part sdkman-init.sh <<'EOF'
+    fi
+    if in_shell java .sdkman/bin/sdkman-init.sh; then shell_part sdkman-init.sh <<'EOF'
 # Java
 export SDKMAN_DIR="$HOME/.sdkman"
 if [ -s "$SDKMAN_DIR/bin/sdkman-init.sh" ]; then . "$SDKMAN_DIR/bin/sdkman-init.sh"; fi
 EOF
-    shell_part fastfetch <<'EOF'
+    fi
+    if in_shell fastfetch .config/fastfetch/wolf.txt; then shell_part fastfetch <<'EOF'
 # System info when a terminal opens, but not in every tmux pane
 case $- in
     *i*) if [ -z "${TMUX:-}" ] && command -v fastfetch >/dev/null; then fastfetch; fi ;;
 esac
 EOF
+    fi
 }
 
 # For shells without nvm and SDKMAN, such as Alpine's ash
 shell_lines_plain() {
-    shell_part cargo/env <<'EOF'
+    if in_shell rust .cargo/env; then shell_part cargo/env <<'EOF'
 if [ -f "$HOME/.cargo/env" ]; then . "$HOME/.cargo/env"; fi
 EOF
+    fi
 }
 
 shell_lines_fish() {
-    shell_part .cargo/bin <<'EOF'
+    if in_shell rust .cargo/env || in_shell node .nvm/nvm.sh || in_shell java .sdkman/bin/sdkman-init.sh; then
+        shell_part .cargo/bin <<'EOF'
 for dir in ~/.cargo/bin ~/.nvm/versions/node/*/bin ~/.sdkman/candidates/java/current/bin
-    test -d $dir; and contains -- $dir $PATH; or set -gx PATH $dir $PATH
+    test -d $dir; and not contains -- $dir $PATH; and set -gx PATH $dir $PATH
 end
+EOF
+    fi
+    if in_shell fastfetch .config/fastfetch/wolf.txt; then shell_part fastfetch <<'EOF'
 if status is-interactive; and not set -q TMUX; and command -q fastfetch
     fastfetch
 end
 EOF
+    fi
 }
 
 # shell_file FILE FUNCTION    replaces our block in FILE by what FUNCTION prints
 shell_file() {
-    local file="$USER_HOME/$1" new="$STATE/shell"
+    local file="$USER_HOME/$1" new="$STATE/shell" lines="$STATE/lines"
     user_dir "$(dirname "$file")"
     : >"$new"
     if [ -f "$file" ]; then
@@ -283,10 +301,12 @@ shell_file() {
             END { printf "%s", held }
         ' "$file" >"$new" || { problem "$file" "could not be read, so it was left alone"; return 1; }
     fi
+    "$2" >"$lines"
+    if [ ! -s "$lines" ] && ! grep -qsF "$SHELL_BEGIN" "$file"; then return 0; fi
     {
         echo "$SHELL_BEGIN"
         echo "# Written by Dev-Setup-Script, which replaces everything up to the last line"
-        "$2"
+        cat "$lines"
         echo "$SHELL_END"
     } >>"$new"
     # Written in place, because the file may be a link into a dotfiles folder
@@ -299,8 +319,7 @@ shell_file() {
     ok "Shell" "$file"
 }
 
-setup_shell() {
-    install_fastfetch
+startup_files() {
     case "$(basename "${USER_SHELL:-sh}")" in
         bash) shell_file .bashrc shell_lines ;;
         zsh) shell_file .zshrc shell_lines ;;
