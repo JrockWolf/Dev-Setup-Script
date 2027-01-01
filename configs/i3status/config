@@ -1,0 +1,74 @@
+# ================================================================
+#  i3status Config — Black & Purple Theme
+#  Blocks marked [laptop] / [desktop] are kept or dropped by install.sh
+# ================================================================
+
+general {
+    colors         = true
+    color_good     = "#bf5fff"
+    color_degraded = "#ffaa00"
+    color_bad      = "#ff4466"
+    interval       = 5
+}
+
+order += "cpu_usage"
+order += "memory"
+order += "disk /"
+# Whichever of the two is connected shows up; the other stays hidden
+order += "wireless _first_"
+order += "ethernet _first_"
+# [laptop]
+order += "battery all"
+# [/laptop]
+order += "volume master"
+order += "tztime local"
+
+cpu_usage {
+    format = " CPU %usage "
+}
+
+memory {
+    format             = " MEM %percentage_used "
+    threshold_degraded = "10%"
+    format_degraded    = " MEM %percentage_used "
+}
+
+disk "/" {
+    format = " DISK %avail "
+}
+
+wireless _first_ {
+    format_up   = " WIFI %essid %quality "
+    format_down = ""
+}
+
+ethernet _first_ {
+    format_up   = " ETH %ip "
+    format_down = ""
+}
+
+# [laptop]
+battery all {
+    format              = " %status %percentage %remaining "
+    format_down         = ""
+    status_chr          = "CHR"
+    status_bat          = "BAT"
+    status_unk          = "BAT"
+    status_full         = "FULL"
+    integer_battery_capacity = true
+    # Percent of what the battery holds today, not of what it held when new
+    last_full_capacity  = true
+    low_threshold       = 15
+    threshold_type      = percentage
+}
+
+# [/laptop]
+volume master {
+    format       = " VOL %volume "
+    format_muted = " VOL muted "
+    device       = "default"
+}
+
+tztime local {
+    format = " %a %Y-%m-%d  %H:%M "
+}

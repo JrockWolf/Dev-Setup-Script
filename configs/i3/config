@@ -1,6 +1,8 @@
 # ================================================================
 #  i3 Config — Black & Purple Theme
-#  Deps: i3status, picom, rofi, feh/nitrogen, pactl, maim, xdotool
+#  Deps: i3status, picom, rofi, feh, pactl, playerctl, maim, xdotool
+#  Blocks marked [laptop] / [desktop] are kept or dropped by install.sh,
+#  and [gaps] needs i3 4.22 or newer
 # ================================================================
 
 # ── Modifier key (Super/Windows key) ─────────────────────────────
@@ -38,17 +40,15 @@ default_border pixel 2
 default_floating_border pixel 2
 hide_edge_borders smart
 
+# [gaps]
 gaps inner 8
 gaps outer 4
+# [/gaps]
 
 # ── Autostart ────────────────────────────────────────────────────
-# Compositor (transparency, shadows, rounded corners)
-exec_always --no-startup-id picom --config $HOME/.config/picom/picom.conf -b
-
-# Wallpaper — place a wallpaper at ~/.config/i3/wallpaper.jpg
-# or change the path; swap feh for nitrogen if you prefer a GUI picker
-exec --no-startup-id feh --bg-scale $HOME/.config/i3/wallpaper.jpg 2>/dev/null \
-    || feh --bg-fill $HOME/.config/i3/wallpaper.jpg 2>/dev/null || true
+# Compositor, notifications, tray applets, screen lock and wallpaper.
+# Place a wallpaper at ~/.config/i3/wallpaper.jpg (or .png) to use it.
+exec --no-startup-id $HOME/.config/dev-setup/session start i3
 
 # ── Key bindings ─────────────────────────────────────────────────
 
@@ -56,10 +56,10 @@ exec --no-startup-id feh --bg-scale $HOME/.config/i3/wallpaper.jpg 2>/dev/null \
 bindsym $mod+Return exec alacritty
 
 # App launcher (rofi)
-bindsym $mod+d exec rofi -show drun -theme $HOME/.config/rofi/launcher.rasi
+bindsym $mod+d exec $HOME/.config/dev-setup/session menu
 
 # Window switcher
-bindsym $mod+Tab exec rofi -show window -theme $HOME/.config/rofi/launcher.rasi
+bindsym $mod+Tab exec $HOME/.config/dev-setup/session menu window
 
 # Kill focused window
 bindsym $mod+Shift+q kill
@@ -70,6 +70,9 @@ bindsym $mod+Shift+r restart
 bindsym $mod+Shift+e exec "i3-nagbar -t warning \
     -m 'Exit i3 and return to login screen?' \
     -B 'Exit' 'i3-msg exit'"
+
+# Lock screen
+bindsym $mod+Ctrl+l exec --no-startup-id $HOME/.config/dev-setup/session lock
 
 # ── Focus movement ────────────────────────────────────────────────
 bindsym $mod+h focus left
@@ -164,9 +167,11 @@ bindsym XF86AudioPlay        exec --no-startup-id playerctl play-pause
 bindsym XF86AudioNext        exec --no-startup-id playerctl next
 bindsym XF86AudioPrev        exec --no-startup-id playerctl previous
 
+# [laptop]
 # ── Brightness ────────────────────────────────────────────────────
 bindsym XF86MonBrightnessUp   exec --no-startup-id brightnessctl set +5%
 bindsym XF86MonBrightnessDown exec --no-startup-id brightnessctl set 5%-
+# [/laptop]
 
 # ── Screenshots ───────────────────────────────────────────────────
 bindsym Print exec --no-startup-id \
@@ -184,13 +189,18 @@ bindsym Shift+Print exec --no-startup-id \
 # ── Floating window rules ─────────────────────────────────────────
 for_window [window_role="pop-up"]         floating enable
 for_window [window_role="task_dialog"]    floating enable
-for_window [class="Pavucontrol"]          floating enable, resize set 700 450
-for_window [class="lxappearance"]         floating enable, resize set 600 400
+for_window [class="(?i)pavucontrol"]         floating enable, resize set 700 450
+for_window [class="(?i)lxappearance"]        floating enable, resize set 600 400
 for_window [title="Picture-in-Picture"]   floating enable, sticky enable
 
 # ── i3bar (built-in status bar) ───────────────────────────────────
 bar {
-    status_command  i3status
+    # [i3status]
+    status_command  i3status --config $HOME/.config/i3status/config
+    # [/i3status]
+    # [i3status-rust]
+    status_command  i3status-rs $HOME/.config/i3status-rust/config.toml
+    # [/i3status-rust]
     position        top
     font            pango:monospace 10
     separator_symbol " "

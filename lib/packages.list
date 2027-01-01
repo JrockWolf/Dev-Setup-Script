@@ -1,0 +1,195 @@
+# ================================================================
+#  What a package is called on each distro
+#
+#    key   [default]   [manager=name] ...
+#
+#  No default means the package is called like the key.
+#    a|b   the first of these that the distro has
+#    a,b   all of these together
+#    -     not available there
+#
+#  Managers: apt    Debian, Ubuntu, Mint, Pop!_OS, Kali, ...
+#            dnf    Fedora, RHEL, Rocky, Alma, Mageia, OpenMandriva
+#            pacman Arch, Manjaro, EndeavourOS, CachyOS, Artix
+#            zypper openSUSE      xbps  Void       apk  Alpine
+#            emerge Gentoo        eopkg Solus
+# ================================================================
+
+# ── Basics ───────────────────────────────────────────────────────
+bash
+curl
+wget                 dnf=wget|wget2-wget
+git                  emerge=dev-vcs/git
+ca-certificates      dnf=ca-certificates|rootcerts eopkg=ca-certs
+gnupg                dnf=gnupg2|gnupg zypper=gpg2 emerge=app-crypt/gnupg
+tar                  emerge=app-arch/tar
+gzip                 emerge=app-arch/gzip
+unzip
+zip
+xz                   apt=xz-utils emerge=app-arch/xz-utils
+xdg-utils
+xdg-user-dirs
+flatpak              emerge=sys-apps/flatpak
+jq                   emerge=app-misc/jq
+procps               dnf=procps-ng pacman=procps-ng xbps=procps-ng apk=procps-ng|procps emerge=sys-process/procps eopkg=procps-ng
+dbus                 apt=dbus-user-session|dbus-x11 apk=dbus,dbus-x11 emerge=sys-apps/dbus dnf=dbus|dbus-broker|dbus-daemon zypper=dbus-1
+elogind              dnf=- zypper=- eopkg=-
+polkit               apt=polkitd,pkexec|policykit-1 apk=polkit-elogind|polkit
+polkit-agent         apt=mate-polkit|lxpolkit|policykit-1-gnome dnf=mate-polkit|lxpolkit|polkit-gnome|lxqt-policykit pacman=mate-polkit|polkit-gnome zypper=mate-polkit|polkit-gnome xbps=mate-polkit|polkit-gnome|lxsession apk=mate-polkit|polkit-gnome|lxqt-policykit emerge=mate-extra/mate-polkit|gnome-extra/polkit-gnome eopkg=mate-polkit|polkit-gnome
+
+# ── X11 ──────────────────────────────────────────────────────────
+xserver              apt=xorg dnf=xorg-x11-server-Xorg|x11-server-xorg pacman=xorg-server zypper=xorg-x11-server xbps=xorg apk=xorg-server emerge=x11-base/xorg-server eopkg=xorg-server
+xinit                dnf=xorg-x11-xinit|xinit pacman=xorg-xinit
+xrandr               apt=x11-xserver-utils dnf=xrandr|xorg-x11-server-utils pacman=xorg-xrandr
+xset                 apt=x11-xserver-utils dnf=xset|xorg-x11-server-utils pacman=xorg-xset
+xrdb                 apt=x11-xserver-utils dnf=xrdb|xorg-x11-server-utils pacman=xorg-xrdb
+xsetroot             apt=x11-xserver-utils dnf=xsetroot|xorg-x11-server-utils pacman=xorg-xsetroot
+xprop                apt=x11-utils dnf=xprop|xorg-x11-utils pacman=xorg-xprop
+setxkbmap            apt=x11-xkb-utils dnf=setxkbmap|xorg-x11-xkb-utils pacman=xorg-setxkbmap
+xinput               pacman=xorg-xinput
+x11-libinput         xf86-input-libinput apt=xserver-xorg-input-libinput dnf=xorg-x11-drv-libinput|x11-driver-input-libinput eopkg=xorg-driver-input-libinput
+mesa                 apt=libgl1-mesa-dri dnf=mesa-dri-drivers|lib64dri-drivers zypper=Mesa-dri|Mesa xbps=mesa-dri apk=mesa-dri-gallium eopkg=mesalib
+x11-headers          apt=libx11-dev,libxft-dev,libxinerama-dev dnf=pkgconfig(x11),pkgconfig(xft),pkgconfig(xinerama) pacman=libx11,libxft,libxinerama zypper=pkgconfig(x11),pkgconfig(xft),pkgconfig(xinerama) xbps=libX11-devel,libXft-devel,libXinerama-devel apk=libx11-dev,libxft-dev,libxinerama-dev emerge=x11-libs/libX11,x11-libs/libXft,x11-libs/libXinerama eopkg=libx11-devel,libxft-devel,libxinerama-devel
+
+# ── Fonts ────────────────────────────────────────────────────────
+font-mono            apt=fonts-dejavu-core dnf=dejavu-sans-mono-fonts|fonts-ttf-dejavu pacman=ttf-dejavu zypper=dejavu-fonts xbps=dejavu-fonts-ttf apk=font-dejavu|ttf-dejavu emerge=media-fonts/dejavu eopkg=font-dejavu-ttf|dejavu-fonts-ttf
+font-emoji           apt=fonts-noto-color-emoji dnf=google-noto-color-emoji-fonts|google-noto-emoji-color-fonts|fonts-ttf-noto-emoji pacman=noto-fonts-emoji zypper=google-noto-coloremoji-fonts|noto-coloremoji-fonts xbps=noto-fonts-emoji apk=font-noto-emoji emerge=media-fonts/noto-emoji eopkg=font-noto-emoji-ttf|noto-emoji-ttf
+font-awesome         apt=fonts-font-awesome dnf=fontawesome-6-free-fonts|fontawesome-fonts|fonts-ttf-awesome6|fonts-ttf-awesome pacman=otf-font-awesome|ttf-font-awesome|woff2-font-awesome zypper=fontawesome-fonts xbps=font-awesome6|font-awesome5|font-awesome emerge=media-fonts/fontawesome eopkg=font-awesome-ttf
+font-nerd-symbols    apt=fonts-nerd-symbols dnf=symbols-only-nerd-fonts|nerd-fonts-symbols-only pacman=ttf-nerd-fonts-symbols zypper=symbols-only-nerd-fonts|nerdfonts-symbolsonly-fonts xbps=nerd-fonts-symbols-ttf apk=font-nerd-fonts-symbols|font-symbols-only-nerd emerge=media-fonts/symbols-nerd-font eopkg=font-symbols-nerd-ttf|nerd-fonts-symbols-ttf
+
+# ── Shared by the window managers ────────────────────────────────
+alacritty
+kitty
+foot
+xterm
+rofi
+picom
+feh
+nitrogen
+dunst                dnf=dunst|xfce4-notifyd zypper=dunst|xfce4-notifyd
+maim
+xdotool
+i3lock
+xss-lock             apk=xss-lock|xautolock zypper=xss-lock|xautolock
+numlockx
+cbatticon
+thunar               dnf=Thunar|thunar xbps=Thunar|thunar
+pavucontrol
+lxappearance
+brightnessctl
+playerctl
+notify-send          libnotify apt=libnotify-bin zypper=libnotify-tools
+pactl                pulseaudio-utils pacman=libpulse emerge=media-libs/libpulse eopkg=pulseaudio-utils|pulseaudio
+xwayland             dnf=xorg-x11-server-Xwayland|x11-server-xwayland|xwayland pacman=xorg-xwayland xbps=xorg-server-xwayland eopkg=xwayland|xorg-xwayland
+waybar               xbps=Waybar|waybar
+swaybg
+swaylock
+swayidle
+grim
+slurp
+mako                 apt=mako-notifier emerge=gui-apps/mako
+portal               xdg-desktop-portal
+portal-gtk           xdg-desktop-portal-gtk
+portal-wlr           xdg-desktop-portal-wlr
+portal-hyprland      xdg-desktop-portal-hyprland
+
+# ── Window managers ──────────────────────────────────────────────
+i3                   apt=i3-wm pacman=i3-wm apk=i3wm|i3wm-gaps
+i3status             zypper=i3status|i3status-rust
+sway
+hyprland
+hypridle
+hyprlock
+bspwm
+sxhkd
+polybar
+awesome
+qtile                emerge=x11-wm/qtile
+fluxbox
+dmenu                apt=suckless-tools
+
+# ── Desktops and login screens ───────────────────────────────────
+kde                  apt=kde-plasma-desktop,sddm-theme-breeze|kde-plasma-desktop dnf=@kde-desktop|task-plasma6-minimal|task-plasma5-minimal|plasma-desktop,plasma-workspace pacman=plasma-desktop zypper=patterns-kde-kde_plasma xbps=kde-plasma|kde5 apk=plasma-desktop-meta|plasma-desktop emerge=kde-plasma/plasma-meta eopkg=plasma-desktop
+konsole              emerge=kde-apps/konsole
+dolphin              emerge=kde-apps/dolphin
+bluedevil            emerge=kde-plasma/bluedevil zypper=bluedevil6|bluedevil5
+plasma-nm            emerge=kde-plasma/plasma-nm dnf=plasma-nm|plasma-applet-nm zypper=plasma6-nm|plasma-nm5
+plasma-pa            emerge=kde-plasma/plasma-pa zypper=plasma6-pa|plasma5-pa
+powerdevil           emerge=kde-plasma/powerdevil zypper=powerdevil6|powerdevil5
+upower               emerge=sys-power/upower
+kscreen              emerge=kde-plasma/kscreen zypper=kscreen6|kscreen5
+xfce                 apt=xfce4,xfce4-terminal,xfce4-screensaver|xfce4,xfce4-terminal dnf=@xfce-desktop|task-xfce-minimal pacman=xfce4,xfce4-terminal zypper=patterns-xfce-xfce,xfce4-pulseaudio-plugin,xfce4-power-manager-plugin|patterns-xfce-xfce xbps=xfce4 apk=xfce4,xfce4-terminal emerge=xfce-base/xfce4-meta,x11-terms/xfce4-terminal eopkg=xfce4-desktop|xfce4-session,xfce4-panel,xfwm4,xfdesktop,xfce4-terminal
+xfce4-screensaver    emerge=xfce-extra/xfce4-screensaver
+xfce4-notifyd        emerge=xfce-extra/xfce4-notifyd
+xfce4-pulseaudio-plugin  emerge=xfce-extra/xfce4-pulseaudio-plugin
+xfce4-power-manager  emerge=xfce-base/xfce4-power-manager
+cinnamon             apt=cinnamon-desktop-environment|cinnamon dnf=@cinnamon-desktop|task-cinnamon-minimal|cinnamon pacman=cinnamon zypper=patterns-cinnamon-cinnamon,nemo|cinnamon xbps=cinnamon-all|cinnamon emerge=gnome-extra/cinnamon eopkg=cinnamon-desktop|cinnamon
+sddm                 apt=sddm,sddm-theme-debian-maui|sddm emerge=x11-misc/sddm|gui-apps/sddm
+lightdm              lightdm,lightdm-gtk-greeter dnf=lightdm,lightdm-gtk|lightdm,lightdm-gtk-greeter|lightdm,lightdm-gtk3-greeter xbps=lightdm,lightdm-gtk3-greeter|lightdm,lightdm-gtk-greeter emerge=x11-misc/lightdm,x11-misc/lightdm-gtk-greeter
+
+# ── Sound ────────────────────────────────────────────────────────
+pipewire             pipewire,wireplumber apt=pipewire-audio|pipewire,pipewire-pulse,wireplumber,libspa-0.2-bluetooth dnf=pipewire,pipewire-pulseaudio,pipewire-alsa,wireplumber|pipewire,pipewire-pulse,pipewire-alsa,wireplumber pacman=pipewire,pipewire-pulse,pipewire-alsa,wireplumber zypper=pipewire,pipewire-pulseaudio,wireplumber apk=pipewire,pipewire-pulse,wireplumber emerge=media-video/pipewire,media-video/wireplumber
+pipewire-alsa        xbps=alsa-pipewire emerge=-
+pipewire-bluetooth   - apt=libspa-0.2-bluetooth xbps=libspa-bluetooth apk=pipewire-spa-bluez
+pipewire-gstreamer   apt=gstreamer1.0-pipewire pacman=gst-plugin-pipewire dnf=pipewire-gstreamer|gstreamer1.0-pipewire zypper=gstreamer-plugin-pipewire xbps=gstreamer1-pipewire apk=gst-plugin-pipewire emerge=- eopkg=-
+pulseaudio           emerge=media-sound/pulseaudio-daemon|media-sound/pulseaudio
+pulseaudio-bluetooth pulseaudio-module-bluetooth pacman=pulseaudio-bluetooth xbps=- apk=pulseaudio-bluez emerge=- eopkg=-
+alsa-utils
+sof-firmware         apt=firmware-sof-signed dnf=alsa-sof-firmware|sof-firmware
+
+# ── Network and Bluetooth ────────────────────────────────────────
+networkmanager       apt=network-manager dnf=NetworkManager|networkmanager zypper=NetworkManager xbps=NetworkManager eopkg=network-manager
+networkmanager-wifi  wpa_supplicant apt=wpasupplicant dnf=NetworkManager-wifi|wpa_supplicant zypper=NetworkManager-wifi|wpa_supplicant apk=networkmanager-wifi|wpa_supplicant
+nmtui                - dnf=NetworkManager-tui|networkmanager-tui zypper=NetworkManager-tui apk=networkmanager-tui
+nm-applet            network-manager-applet apt=network-manager-applet|network-manager-gnome dnf=network-manager-applet|networkmanager-applet zypper=NetworkManager-applet emerge=gnome-extra/nm-applet
+bluez                eopkg=bluez
+bluez-utils          - pacman=bluez-utils
+blueman
+
+# ── Laptops ──────────────────────────────────────────────────────
+tlp                  emerge=sys-power/tlp|app-laptop/tlp
+power-profiles-daemon
+thermald
+
+# ── Graphics ─────────────────────────────────────────────────────
+amd-graphics         apt=libgl1-mesa-dri,mesa-vulkan-drivers,mesa-va-drivers dnf=mesa-dri-drivers,mesa-vulkan-drivers|lib64dri-drivers,lib64mesavulkan-drivers|lib64dri-drivers pacman=mesa,vulkan-radeon zypper=Mesa-dri,libvulkan_radeon xbps=mesa-dri,mesa-vulkan-radeon,mesa-vaapi apk=mesa-dri-gallium,mesa-vulkan-ati,mesa-va-gallium emerge=media-libs/mesa eopkg=mesalib
+amd-x11              xf86-video-amdgpu apt=xserver-xorg-video-amdgpu dnf=xorg-x11-drv-amdgpu|x11-driver-video-amdgpu emerge=x11-drivers/xf86-video-amdgpu eopkg=xorg-driver-video-amdgpu
+amd-firmware         - apt=firmware-amd-graphics dnf=amd-gpu-firmware|linux-firmware zypper=kernel-firmware-amdgpu|kernel-firmware xbps=linux-firmware-amd apk=linux-firmware-amdgpu emerge=sys-kernel/linux-firmware pacman=linux-firmware-amdgpu
+intel-graphics       apt=libgl1-mesa-dri,mesa-vulkan-drivers dnf=mesa-dri-drivers,mesa-vulkan-drivers|lib64dri-drivers,lib64mesavulkan-drivers|lib64dri-drivers pacman=mesa,vulkan-intel zypper=Mesa-dri,libvulkan_intel xbps=mesa-dri,mesa-vulkan-intel apk=mesa-dri-gallium,mesa-vulkan-intel emerge=media-libs/mesa eopkg=mesalib
+intel-video          intel-media-driver apt=intel-media-va-driver dnf=intel-media-driver|libva-intel-media-driver|lib64va-intel-media-driver apk=intel-media-driver emerge=media-libs/libva-intel-media-driver
+intel-firmware       - apt=firmware-misc-nonfree dnf=intel-gpu-firmware|linux-firmware zypper=kernel-firmware-i915|kernel-firmware xbps=linux-firmware-intel apk=linux-firmware-i915 pacman=linux-firmware-intel emerge=sys-kernel/linux-firmware
+
+# ── Apps ─────────────────────────────────────────────────────────
+firefox              apt=firefox-esr|firefox zypper=MozillaFirefox emerge=www-client/firefox-bin|www-client/firefox
+librewolf
+discord              apt=-
+telegram-desktop     emerge=net-im/telegram-desktop-bin|net-im/telegram-desktop
+obs-studio           xbps=obs
+vlc
+obsidian
+spotify              - pacman=spotify-launcher emerge=media-sound/spotify
+neovim
+helix                apt=hx
+vscode               apt=- dnf=- zypper=- pacman=-
+fastfetch
+electron-libs        gtk3,nss,alsa-lib apt=libgtk-3-0t64,libnss3,libasound2t64,libgbm1|libgtk-3-0,libnss3,libasound2,libgbm1 dnf=gtk3,nss,alsa-lib,mesa-libgbm pacman=gtk3,nss,alsa-lib,mesa zypper=libgtk-3-0,mozilla-nss,libasound2,libgbm1 xbps=gtk+3,nss,alsa-lib,libgbm emerge=x11-libs/gtk+:3,dev-libs/nss,media-libs/alsa-lib eopkg=libgtk-3,nss,alsa-lib
+
+# ── Development ──────────────────────────────────────────────────
+compiler             apt=build-essential dnf=gcc,gcc-c++|gcc-c++ pacman=base-devel zypper=gcc,gcc-c++ xbps=base-devel apk=build-base emerge=sys-devel/gcc eopkg=gcc,g++|gcc
+make                 apt=make emerge=dev-build/make|sys-devel/make
+pkg-config           apt=pkg-config|pkgconf dnf=pkgconf-pkg-config|pkgconf pacman=pkgconf zypper=pkgconf-pkg-config|pkg-config apk=pkgconf emerge=dev-util/pkgconf
+openssl-headers      openssl-devel apt=libssl-dev dnf=openssl-devel|lib64openssl-devel pacman=openssl zypper=libopenssl-devel apk=openssl-dev emerge=dev-libs/openssl
+git-lfs              emerge=dev-vcs/git-lfs
+tmux
+python               python3,python3-pip apt=python3,python3-pip,python3-venv dnf=python3,python3-pip|python,python-pip pacman=python,python-pip apk=python3,py3-pip emerge=dev-lang/python,dev-python/pip eopkg=python3
+python-psutil        python3-psutil dnf=python3-psutil|python-psutil pacman=python-psutil apk=py3-psutil emerge=dev-python/psutil eopkg=python-psutil
+libatomic            apt=libatomic1 zypper=libatomic1 pacman=libatomic|gcc-libs emerge=- eopkg=libgcc
+nodejs               nodejs,npm dnf=nodejs,npm|nodejs,nodejs-npm|nodejs zypper=nodejs-default,npm-default xbps=nodejs emerge=net-libs/nodejs eopkg=nodejs
+rust                 rustup apt=rustup|cargo dnf=rustup|cargo emerge=dev-lang/rust-bin|dev-lang/rust
+go                   apt=golang-go dnf=golang emerge=dev-lang/go eopkg=golang
+java                 apt=openjdk-21-jdk|default-jdk dnf=java-21-openjdk-devel|java-latest-openjdk-devel pacman=jdk21-openjdk zypper=java-21-openjdk-devel xbps=openjdk21 apk=openjdk21 emerge=dev-java/openjdk-bin:21 eopkg=openjdk-21
+psql                 postgresql-client dnf=postgresql|postgresql15 pacman=postgresql-libs zypper=postgresql apk=postgresql19-client|postgresql18-client|postgresql17-client|postgresql16-client emerge=dev-db/postgresql eopkg=postgresql
+httpie               dnf=httpie|python3-httpie emerge=net-misc/httpie|dev-python/httpie
+docker               apt=docker.io dnf=moby-engine|docker emerge=app-containers/docker,app-containers/docker-cli
+docker-compose       apt=docker-compose-v2|docker-compose apk=docker-cli-compose|docker-compose emerge=app-containers/docker-compose
+docker-buildx        apk=docker-cli-buildx emerge=app-containers/docker-buildx

@@ -2,6 +2,10 @@
     // ================================================================
     //  Fastfetch Config — Black & Purple Theme
     //  ASCII art: Wolf by Blazej Kozlowski (asciiart.eu)
+    //  (fastfetch reads $1 as "colour 1", so wolf.txt writes $ as $$)
+    //
+    //  The icons need Symbols Nerd Font. Blocks marked [laptop] are kept
+    //  or dropped by install.sh
     // ================================================================
     "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
 
@@ -24,7 +28,7 @@
         "color": {
             "keys": "magenta",
             "title": "bright_magenta",
-            "separator": "dark_magenta"
+            "separator": "dim_magenta"
         }
     },
 
@@ -41,12 +45,12 @@
         "separator",
         {
             "type": "os",
-            "key": " OS",
+            "key": "\uf17c OS",
             "keyColor": "magenta"
         },
         {
             "type": "kernel",
-            "key": " Kernel",
+            "key": "\uf013 Kernel",
             "keyColor": "magenta"
         },
         {
@@ -56,27 +60,32 @@
         },
         {
             "type": "packages",
-            "key": " Packages",
+            "key": "\uf1b2 Packages",
             "keyColor": "magenta"
         },
         {
             "type": "shell",
-            "key": " Shell",
+            "key": "\uf120 Shell",
             "keyColor": "magenta"
         },
         {
             "type": "de",
-            "key": " DE/WM",
+            "key": "\uf108 DE",
+            "keyColor": "magenta"
+        },
+        {
+            "type": "wm",
+            "key": "\uf2d2 WM",
             "keyColor": "magenta"
         },
         {
             "type": "terminal",
-            "key": " Terminal",
+            "key": "\uf2d0 Terminal",
             "keyColor": "magenta"
         },
         {
             "type": "cpu",
-            "key": " CPU",
+            "key": "\uf2db CPU",
             "keyColor": "magenta"
         },
         {
@@ -94,6 +103,13 @@
             "key": "󰋊 Disk",
             "keyColor": "magenta"
         },
+        // [laptop]
+        {
+            "type": "battery",
+            "key": "\uf240 Battery",
+            "keyColor": "magenta"
+        },
+        // [/laptop]
         {
             "type": "localip",
             "key": "󰩠 Local IP",

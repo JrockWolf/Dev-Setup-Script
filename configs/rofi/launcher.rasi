@@ -4,6 +4,10 @@
    Usage: rofi -show drun -theme ~/.config/rofi/launcher.rasi
 ================================================================ */
 
+configuration {
+    show-icons: true;
+}
+
 * {
     background-color: #0a0a0a;
     text-color:       #e2d9f3;
@@ -15,7 +19,12 @@ window {
     border:           2px;
     border-color:     #9b30ff;
     border-radius:    10px;
+/* [normal-screen] */
     width:            480px;
+/* [/normal-screen] */
+/* [sharp-screen] */
+    width:            27em;
+/* [/sharp-screen] */
     padding:          0px;
 }
 
@@ -86,7 +95,12 @@ element alternate normal {
 
 element-icon {
     background-color: transparent;
+/* [normal-screen] */
     size:             24px;
+/* [/normal-screen] */
+/* [sharp-screen] */
+    size:             1.4em;
+/* [/sharp-screen] */
 }
 
 element-text {

@@ -1,12 +1,13 @@
 # ================================================================
 #  Fluxbox keys — Black & Purple Theme
 #  Modifier: Mod4 = Super/Windows key
+#  Blocks marked [laptop] are kept or dropped by install.sh
 # ================================================================
 
 # ── Applications ─────────────────────────────────────────────────
 Mod4 Return    :Exec alacritty
-Mod4 d         :Exec rofi -show drun -theme ~/.config/rofi/launcher.rasi
-Mod4 Tab       :Exec rofi -show window -theme ~/.config/rofi/launcher.rasi
+Mod4 d         :Exec ~/.config/dev-setup/session menu
+Mod4 Tab       :Exec ~/.config/dev-setup/session menu window
 
 # ── Window management ─────────────────────────────────────────────
 Mod4 Shift q   :Close
@@ -66,6 +67,7 @@ Mod4 bracketleft  :PrevWorkspace
 Mod4 bracketright :NextWorkspace
 
 # ── Fluxbox controls ─────────────────────────────────────────────
+Mod4 Shift x   :Exec ~/.config/dev-setup/session lock
 Mod4 Shift r   :Restart
 Mod4 Shift e   :Exit
 
@@ -78,11 +80,13 @@ None XF86AudioPlay         :Exec playerctl play-pause
 None XF86AudioNext         :Exec playerctl next
 None XF86AudioPrev         :Exec playerctl previous
 
+# [laptop]
 # ── Brightness ───────────────────────────────────────────────────
 None XF86MonBrightnessUp   :Exec brightnessctl set +5%
 None XF86MonBrightnessDown :Exec brightnessctl set 5%-
 
+# [/laptop]
 # ── Screenshots ──────────────────────────────────────────────────
 None Print          :Exec maim "$HOME/Pictures/$(date +%Y%m%d_%H%M%S).png" && notify-send "Screenshot saved"
 Mod4 Print          :Exec maim --window "$(xdotool getactivewindow)" "$HOME/Pictures/$(date +%Y%m%d_%H%M%S).png"
-Shift None Print    :Exec maim --select "$HOME/Pictures/$(date +%Y%m%d_%H%M%S).png"
+Shift Print         :Exec maim --select "$HOME/Pictures/$(date +%Y%m%d_%H%M%S).png"

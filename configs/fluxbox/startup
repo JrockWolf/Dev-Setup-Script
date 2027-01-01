@@ -1,0 +1,15 @@
+#!/bin/sh
+# ================================================================
+#  Fluxbox startup — run by startfluxbox when the session begins
+# ================================================================
+
+# Compositor, notifications, tray applets, screen lock and wallpaper.
+# Place a wallpaper at ~/.config/fluxbox/wallpaper.jpg (or .png) to use it.
+"$HOME/.config/dev-setup/session" start fluxbox &
+
+# [laptop]
+# Fluxbox has no battery display of its own, so put one in the tray
+command -v cbatticon >/dev/null 2>&1 && cbatticon &
+
+# [/laptop]
+exec fluxbox

@@ -1,7 +1,8 @@
 # ================================================================
 #  Sway Config — Black & Purple Theme
 #  Deps: waybar, swaybg, swaylock, swayidle, rofi, alacritty,
-#        grim, slurp, mako, pactl, brightnessctl
+#        grim, slurp, jq, mako, pactl, playerctl, brightnessctl
+#  Blocks marked [laptop] / [desktop] are kept or dropped by install.sh
 # ================================================================
 
 # ── Modifier key (Super/Windows key) ─────────────────────────────
@@ -36,17 +37,22 @@ gaps inner 8
 gaps outer 4
 
 # ── Output / wallpaper ───────────────────────────────────────────
-# Drop a wallpaper at ~/.config/sway/wallpaper.jpg to enable it.
-# Use "output * bg /path/to/image fill" for a specific image, or
-# "output * bg #0a0a0a solid_color" for a solid color fallback.
-output * bg ~/.config/sway/wallpaper.jpg fill \
-    || output * bg #0a0a0a solid_color
+# Drop a wallpaper at ~/.config/sway/wallpaper.jpg (or .png) to enable it.
+# Without one the background is plain black.
+exec_always $HOME/.config/dev-setup/session wallpaper sway
 
+# [scale-150]
+# Everything too small or too large? Change this. (Sway doubles the size on
+# screens with very small pixels by itself, but knows nothing in between.)
+output * scale 1.5
+
+# [/scale-150]
 # ── Input configuration ───────────────────────────────────────────
 input "type:keyboard" {
     xkb_options ctrl:swapcaps
 }
 
+# [laptop]
 input "type:touchpad" {
     dwt enabled
     tap enabled
@@ -54,35 +60,56 @@ input "type:touchpad" {
     scroll_factor 0.5
 }
 
+# [/laptop]
+# [swipe]
+# Three-finger swipe switches workspace
+bindgesture swipe:3:right workspace prev
+bindgesture swipe:3:left  workspace next
+
+# [/swipe]
+# [desktop]
+input "type:keyboard" xkb_numlock enabled
+
+# [/desktop]
+
 input "type:pointer" {
     accel_profile flat
     pointer_accel 0
 }
 
 # ── Autostart ────────────────────────────────────────────────────
-# Status bar
-exec_always waybar
+# Status bar. The session helper replaces the old one, so a reload never
+# leaves two bars.
+exec_always $HOME/.config/dev-setup/session bar
 
-# Notification daemon
-exec_always mako
+# Notifications and tray applets
+exec $HOME/.config/dev-setup/session start sway
 
-# Idle / lock management:
-# Lock after 5 min idle, turn off screen after 10 min, lock before sleep.
+# Idle / lock management
+# [laptop]
+# Lock after 5 min, screen off after 10 min, suspend after 20 min on battery.
 exec swayidle -w \
-    timeout 300  'swaylock -f -c 0a0a0a --indicator-radius 80 \
-                      --ring-color 9b30ff --key-hl-color bf5fff \
-                      --inside-color 130020 --text-color e2d9f3 \
-                      --separator-color 00000000' \
+    timeout 300  '$HOME/.config/dev-setup/session lock' \
     timeout 600  'swaymsg "output * dpms off"' \
-    resume       'swaymsg "output * dpms on"' \
-    before-sleep 'swaylock -f -c 0a0a0a'
+        resume   'swaymsg "output * dpms on"' \
+    timeout 1200 '$HOME/.config/dev-setup/session idle-suspend' \
+    before-sleep '$HOME/.config/dev-setup/session lock'
+# [/laptop]
+# [desktop]
+# Lock after 15 min, screen off after 20 min, never suspend on its own.
+exec swayidle -w \
+    timeout 900  '$HOME/.config/dev-setup/session lock' \
+    timeout 1200 'swaymsg "output * dpms off"' \
+        resume   'swaymsg "output * dpms on"' \
+    before-sleep '$HOME/.config/dev-setup/session lock'
+# [/desktop]
 
 # ── Key bindings ─────────────────────────────────────────────────
 
 # Terminal (Alacritty)
 bindsym $mod+Return exec alacritty
 
-# App launcher (rofi — runs via XWayland; swap for wofi/fuzzel if preferred)
+# App launcher (rofi 1.x runs via XWayland, 2.x natively)
 bindsym $mod+d exec rofi -show drun -theme $HOME/.config/rofi/launcher.rasi
 
 # Window switcher
@@ -98,13 +125,7 @@ bindsym $mod+Shift+e exec swaynag -t warning \
     -B 'Exit' 'swaymsg exit'
 
 # Lock screen
-bindsym $mod+Ctrl+l exec swaylock -f -c 0a0a0a \
-    --indicator-radius 80 \
-    --ring-color 9b30ff \
-    --key-hl-color bf5fff \
-    --inside-color 130020 \
-    --text-color e2d9f3 \
-    --separator-color 00000000
+bindsym $mod+Ctrl+l exec $HOME/.config/dev-setup/session lock
 
 # ── Focus movement ────────────────────────────────────────────────
 bindsym $mod+h focus left
@@ -199,9 +220,11 @@ bindsym XF86AudioPlay        exec playerctl play-pause
 bindsym XF86AudioNext        exec playerctl next
 bindsym XF86AudioPrev        exec playerctl previous
 
+# [laptop]
 # ── Brightness ────────────────────────────────────────────────────
 bindsym XF86MonBrightnessUp   exec brightnessctl set +5%
 bindsym XF86MonBrightnessDown exec brightnessctl set 5%-
+# [/laptop]
 
 # ── Screenshots (grim + slurp — Wayland native) ──────────────────
 # Full screen
@@ -220,6 +243,6 @@ bindsym Shift+Print exec grim -g "$(slurp)" \
     && notify-send "Region screenshot saved" 2>/dev/null || true
 
 # ── Floating window rules ─────────────────────────────────────────
-for_window [app_id="pavucontrol"]  floating enable, resize set 700 450
+for_window [app_id="(?i)pavucontrol"]  floating enable, resize set 700 450
 for_window [app_id="lxappearance"] floating enable, resize set 600 400
 for_window [title="Picture-in-Picture"] floating enable, sticky enable

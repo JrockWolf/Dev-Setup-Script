@@ -1,7 +1,8 @@
 /* ================================================================
    dwm config.h — Black & Purple Theme
-   Applied before compiling: cp config.h /path/to/dwm-src/config.h
+   Compiled into dwm 6.8 by build.sh. Edit, then run build.sh again.
    Build deps: libx11, libxft, libxinerama, XF86keysym
+   Blocks marked [laptop] are kept or dropped by install.sh.
    ================================================================ */
 
 #include <X11/XF86keysym.h>
@@ -11,6 +12,7 @@ static const unsigned int borderpx  = 2;   /* border width in pixels */
 static const unsigned int snap      = 32;  /* snap pixel */
 static const int showbar            = 1;   /* 0 means no bar */
 static const int topbar             = 1;   /* 0 means bottom bar */
+static const int refreshrate        = 120; /* mouse move/resize updates per second */
 static const char *fonts[]          = { "monospace:size=10" };
 static const char dmenufont[]       =   "monospace:size=10";
 
@@ -22,7 +24,6 @@ static const char col_fg_muted[] = "#666688";
 static const char col_purple[]   = "#9b30ff";
 static const char col_purple_d[] = "#4b0082";
 static const char col_inactive[] = "#1e1e2e";
-static const char col_urgent[]   = "#ff4466";
 
 static const char *colors[][3] = {
     /*                   fg             bg            border       */
@@ -35,8 +36,9 @@ static const char *tags[] = { "1","2","3","4","5","6","7","8","9" };
 
 static const Rule rules[] = {
     /* class           instance  title              tags  float  monitor */
-    { "Pavucontrol",   NULL,     NULL,              0,    1,     -1 },
-    { "lxappearance",  NULL,     NULL,              0,    1,     -1 },
+    /* matches any part of the class, whichever way it is capitalised */
+    { "avucontrol",    NULL,     NULL,              0,    1,     -1 },
+    { "xappearance",   NULL,     NULL,              0,    1,     -1 },
 };
 
 /* ── Layouts ─────────────────────────────────────────────────────*/
@@ -51,6 +53,29 @@ static const Layout layouts[] = {
     { "><>", NULL    },  /* floating */
 };
 
+/* ── Extra functions ─────────────────────────────────────────────
+   Plain dwm has neither of these, and needs a patch or this instead. */
+
+/* Make the focused window fullscreen, or put it back */
+static void
+togglefullscr(const Arg *arg)
+{
+    if (selmon->sel)
+        setfullscreen(selmon->sel, !selmon->sel->isfullscreen);
+}
+
+/* Start the installed dwm again in place; windows stay open */
+static void
+restart(const Arg *arg)
+{
+    char *const self[] = { "dwm", NULL };
+
+    cleanup();
+    XCloseDisplay(dpy);
+    execvp(self[0], self);
+    die("dwm: cannot restart:");
+}
+
 /* ── Key definitions ─────────────────────────────────────────────*/
 #define MODKEY Mod4Mask
 #define TAGKEYS(KEY,TAG) \
@@ -64,14 +89,14 @@ static const Layout layouts[] = {
 /* ── Commands ────────────────────────────────────────────────────*/
 static char dmenumon[2] = "0";
 static const char *dmenucmd[] = {
-    "dmenu_run", "-fn", dmenufont,
+    "dmenu_run", "-m", dmenumon, "-fn", dmenufont,
     "-nb", col_bg,    "-nf", col_fg,
     "-sb", col_purple_d, "-sf", col_fg, NULL
 };
 static const char *termcmd[] = { "alacritty", NULL };
 static const char *roficmd[] = {
-    "bash", "-c",
-    "rofi -show drun -theme ~/.config/rofi/launcher.rasi", NULL
+    "/bin/sh", "-c",
+    "~/.config/dev-setup/session menu", NULL
 };
 
 static const Key keys[] = {
@@ -116,22 +141,26 @@ static const Key keys[] = {
     { MODKEY|ShiftMask,      XK_comma,     tagmon,          {.i = -1 } },
     { MODKEY|ShiftMask,      XK_period,    tagmon,          {.i = +1 } },
 
-    /* Restart / quit */
-    { MODKEY|ShiftMask,      XK_r,         quit,            {1} }, /* restart */
-    { MODKEY|ShiftMask,      XK_e,         quit,            {0} }, /* quit    */
+    /* Lock / restart / quit */
+    { MODKEY|ShiftMask,      XK_x,         spawn,           SHCMD("~/.config/dev-setup/session lock") },
+    { MODKEY|ShiftMask,      XK_r,         restart,         {0} },
+    { MODKEY|ShiftMask,      XK_e,         quit,            {0} },
 
     /* Volume */
     { 0, XF86XK_AudioRaiseVolume, spawn, SHCMD("pactl set-sink-volume @DEFAULT_SINK@ +5%")  },
     { 0, XF86XK_AudioLowerVolume, spawn, SHCMD("pactl set-sink-volume @DEFAULT_SINK@ -5%")  },
     { 0, XF86XK_AudioMute,        spawn, SHCMD("pactl set-sink-mute @DEFAULT_SINK@ toggle") },
+    { 0, XF86XK_AudioMicMute,     spawn, SHCMD("pactl set-source-mute @DEFAULT_SOURCE@ toggle") },
     { 0, XF86XK_AudioPlay,        spawn, SHCMD("playerctl play-pause")                      },
     { 0, XF86XK_AudioNext,        spawn, SHCMD("playerctl next")                            },
     { 0, XF86XK_AudioPrev,        spawn, SHCMD("playerctl previous")                        },
 
+    /* [laptop] */
     /* Brightness */
     { 0, XF86XK_MonBrightnessUp,   spawn, SHCMD("brightnessctl set +5%")  },
     { 0, XF86XK_MonBrightnessDown, spawn, SHCMD("brightnessctl set 5%-")  },
 
+    /* [/laptop] */
     /* Screenshots */
     { 0,          XK_Print, spawn,
         SHCMD("maim \"$HOME/Pictures/$(date +%Y%m%d_%H%M%S).png\" && notify-send 'Screenshot saved'") },

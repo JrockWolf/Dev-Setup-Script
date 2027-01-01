@@ -5,7 +5,8 @@
 
 /* ── Global reset ────────────────────────────────────────────── */
 * {
-    font-family: "monospace", "Font Awesome 6 Free", "Noto Color Emoji";
+    /* No emoji font here: it has digits of its own, which would win */
+    font-family: monospace, "Symbols Nerd Font";
     font-size: 12px;
     min-height: 0;
     border: none;
@@ -35,10 +36,12 @@ window#waybar.hidden {
 
 #workspaces,
 #mode,
+#submap,
 #window,
 #clock,
 #cpu,
 #memory,
+#backlight,
 #pulseaudio,
 #network,
 #battery,
@@ -62,7 +65,8 @@ window#waybar.hidden {
     border-bottom-color: #7b2fbe;
 }
 
-#workspaces button.focused {
+#workspaces button.focused,
+#workspaces button.active {
     background-color: #130020;
     color: #e2d9f3;
     border-bottom: 2px solid #9b30ff;
@@ -74,7 +78,8 @@ window#waybar.hidden {
 }
 
 /* ── Mode indicator ──────────────────────────────────────────── */
-#mode {
+#mode,
+#submap {
     background-color: #4b0082;
     color: #e2d9f3;
     padding: 0 10px;
@@ -117,6 +122,11 @@ window#waybar.hidden {
 
 #memory.critical {
     color: #ff4466;
+}
+
+/* ── Brightness ──────────────────────────────────────────────── */
+#backlight {
+    color: #c084fc;
 }
 
 /* ── Volume ──────────────────────────────────────────────────── */

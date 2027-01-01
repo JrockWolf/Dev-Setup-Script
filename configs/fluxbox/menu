@@ -1,11 +1,18 @@
+# Entries for apps that are not installed are dropped by install.sh
 [begin] (Fluxbox)
   [exec]  (Terminal)      {alacritty}
-  [exec]  (Launcher)      {rofi -show drun -theme ~/.config/rofi/launcher.rasi}
+  [exec]  (Launcher)      {~/.config/dev-setup/session menu}
   [separator]
   [submenu] (Applications)
+# [firefox]
     [exec]  (Firefox)      {firefox}
-    [exec]  (Brave)        {brave-browser}
+# [/firefox]
+# [brave]
+    [exec]  (Brave)        {brave-browser || brave}
+# [/brave]
+# [vscode]
     [exec]  (VSCode)       {code}
+# [/vscode]
     [exec]  (Volume)       {pavucontrol}
     [exec]  (Appearance)   {lxappearance}
   [end]
