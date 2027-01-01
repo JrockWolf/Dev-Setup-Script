@@ -393,13 +393,15 @@ choose_apps() {
 }
 
 # Each one on its own, so that the next still gets its turn if one breaks
+install_app() {
+    rm -f "$STATE/got"
+    ( "get_$1"; : >"$STATE/got" )
+    [ -e "$STATE/got" ] || problem "${APP_TITLE[$1]}" "stopped halfway, see $LOG"
+}
+
 install_group() {
     local name
-    for name in $(group_apps "$1"); do
-        rm -f "$STATE/got"
-        ( "get_$name"; : >"$STATE/got" )
-        [ -e "$STATE/got" ] || problem "${APP_TITLE[$name]}" "stopped halfway, see $LOG"
-    done
+    for name in $(group_apps "$1"); do accounted_for "${APP_TITLE[$name]}" install_app "$name"; done
 }
 
 # ── The next time ────────────────────────────────────────────────

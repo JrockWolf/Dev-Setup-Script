@@ -27,8 +27,58 @@ load_names() {
     if [ "$(init_system)" != systemd ]; then NAMES[dbus]="${NAMES[dbus]#dbus-user-session|}"; fi
 }
 
+# ── Others at work ───────────────────────────────────────────────
+# Prints the name of the program that is busy with the packages right now
+busy_with_packages() {
+    local pid="" file
+    if [ "$PM" = zypper ]; then
+        pid="$(cat /run/zypp.pid 2>/dev/null)"
+        grep -qs libzypp "/proc/$pid/maps" || pid=""        # may be an old number
+    fi
+    for file in /var/lib/dpkg/lock-frontend /var/lib/apt/lists/lock /var/cache/apt/archives/lock \
+        /var/lib/pacman/db.lck; do
+        if [ -z "$pid" ] && [ -e "$file" ]; then
+            pid="$(find /proc/[0-9]*/fd -lname "$file" 2>/dev/null | head -n 1 | cut -d / -f 3)"
+        fi
+    done
+    [ -n "$pid" ] && cat "/proc/$pid/comm" 2>/dev/null
+}
+
+# The updater of a desktop sets to work right after the start of the computer,
+# and most package managers give up at once when they meet it.
+wait_for_others() {
+    local name i
+    for ((i = 0; i < 300; i++)); do
+        name="$(busy_with_packages)" || return 0
+        [ "$i" -gt 0 ] || info "Waiting for another program to finish with the packages ($name)."
+        # On openSUSE this one holds on to them even with nothing to do
+        if [ "$name" = packagekitd ] && have dbus-send; then
+            dbus-send --system --dest=org.freedesktop.PackageKit --type=method_call \
+                /org/freedesktop/PackageKit org.freedesktop.PackageKit.SuggestDaemonQuit
+        fi
+        sleep 2
+    done
+}
+
+# After an update that was cut short, by a power failure for example, nothing
+# can be installed until somebody has cleaned up.
+repair_packages() {
+    wait_for_others
+    case "$PM" in
+        apt)
+            DEBIAN_FRONTEND=noninteractive dpkg --force-confdef --force-confold --configure -a
+            apt-get -q check || apt_get --no-remove --fix-broken install ||
+                problem "Packages" "some were left half installed earlier, try: sudo apt --fix-broken install"
+            ;;
+        pacman) busy_with_packages || rm -f /var/lib/pacman/db.lck ;;
+        xbps) xbps-reconfigure -a ;;
+        apk) apk fix ;;
+    esac
+}
+
 # ── The package managers ─────────────────────────────────────────
 apt_get() {
+    wait_for_others
     DEBIAN_FRONTEND=noninteractive APT_LISTCHANGES_FRONTEND=none APT_LISTBUGS_FRONTEND=none \
         NEEDRESTART_MODE=l UCF_FORCE_CONFFOLD=1 \
         apt-get -y -q -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
@@ -38,7 +88,8 @@ apt_get() {
 
 zypper_() {
     local rc=0
-    zypper --non-interactive --gpg-auto-import-keys "$@" || rc=$?
+    wait_for_others
+    ZYPP_LOCK_TIMEOUT=60 zypper --non-interactive --gpg-auto-import-keys "$@" || rc=$?
     # 100 to 103 and 106 mean "done, but reboot" and the like
     case "$rc" in 100 | 101 | 102 | 103 | 106) rc=0 ;; esac
     return "$rc"
@@ -69,6 +120,11 @@ unwanted() {
     done
 }
 
+pacman_() {
+    wait_for_others
+    pacman --noconfirm "$@"
+}
+
 # One archive that can't be reached must not block all the others. Fedora
 # skips it by itself, RHEL and its relatives refuse to do anything at all.
 dnf() { command dnf --setopt=skip_if_unavailable=1 "$@"; }
@@ -86,7 +142,7 @@ pm_install() {
             # shellcheck disable=SC2046
             dnf install -y $(unwanted) "$@"
             ;;
-        pacman) pacman -S --needed --noconfirm "$@" ;;
+        pacman) pacman_ -S --needed "$@" ;;
         zypper) zypper_ install --auto-agree-with-licenses "$@" ;;
         xbps) xbps-install -y "$@" ;;
         apk) apk add "$@" ;;
@@ -101,7 +157,7 @@ pm_install_file() {
     case "$PM" in
         apt) apt_get install "$1" ;;
         dnf) dnf install -y "$1" ;;
-        pacman) pacman -U --needed --noconfirm "$1" ;;
+        pacman) pacman_ -U --needed "$1" ;;
         zypper) zypper_ install --allow-unsigned-rpm "$1" ;;
         *) return 1 ;;
     esac
@@ -111,7 +167,7 @@ pm_remove() {
     case "$PM" in
         apt) apt_get remove "$@" ;;
         dnf) dnf remove -y "$@" ;;
-        pacman) pacman -Rdd --noconfirm "$@" ;;
+        pacman) pacman_ -Rdd "$@" ;;
         zypper) zypper_ remove "$@" ;;
         xbps) xbps-remove -Fy "$@" ;;
         apk) apk del "$@" ;;
@@ -157,7 +213,7 @@ upgrade_system() {
             for name in archlinux manjaro artix cachyos endeavouros; do
                 if installed "$name-keyring"; then keyrings+=("$name-keyring"); fi
             done
-            pacman -Sy --needed --noconfirm "${keyrings[@]}" && pacman -Su --noconfirm
+            pacman_ -Sy --needed "${keyrings[@]}" && pacman_ -Su
             ;;
         zypper)
             case "$DISTRO" in
@@ -178,15 +234,18 @@ upgrade_system() {
 # looks at lists that are already on this computer.
 build_index() {
     local repo
-    local -a dnf=(dnf -q)
-    # Half a list would be worse than none, so here every archive has to be there
-    [ "${1:-}" != cached ] || dnf=(command dnf -q -C --setopt=skip_if_unavailable=0)
+    local -a dnf=(dnf -q) zypper=(zypper_)
+    if [ "${1:-}" = cached ]; then
+        # Half a list would be worse than none, so here every archive has to be there
+        dnf=(command dnf -q -C --setopt=skip_if_unavailable=0)
+        zypper=(zypper --non-interactive)
+    fi
     case "$PM" in
         apt) apt-cache dumpavail | sed -n 's/^Package: //p' ;;
         dnf) "${dnf[@]}" repoquery --qf '%{name}\n' ;;
         pacman) pacman -Slq; pacman -Sg ;;      # XFCE is a group there, not a package
         zypper)     # lists what is installed as well, with "@System" as its source
-            zypper --non-interactive --no-refresh packages |
+            "${zypper[@]}" --no-refresh packages |
                 awk -F'|' '/^-+\+/ { table = 1; next } table && $2 !~ /@System/ { gsub(/ /, "", $3); print $3 }'
             ;;
         xbps) xbps-query -Rs '' | awk '{ print $2 }' | sed 's/-[^-]*$//' ;;
@@ -229,26 +288,31 @@ available() {
     esac
 }
 
+# The distro may call a package something else that still "provides" this name:
+# python3-pip is python313-pip on openSUSE
+provided() {
+    available "$1" && return
+    case "$PM" in
+        dnf) [ -n "$(dnf -q repoquery --whatprovides "$1" 2>/dev/null)" ] ;;
+        zypper) zypper_ --no-refresh search --provides --match-exact "$1" >/dev/null 2>&1 ;;
+        *) return 1 ;;
+    esac
+}
+
 # Prints the package names this distro uses for a key
 resolve() {
-    local spec="${NAMES[$1]:-$1}" choice name
+    local spec="${NAMES[$1]:-$1}" there choice name
     [ "$PACKAGES" = yes ] && [ "$spec" != - ] || return 1
-    for choice in ${spec//|/ }; do
-        for name in ${choice//,/ }; do
-            available "$name" || continue 2
+    for there in available provided; do
+        for choice in ${spec//|/ }; do
+            for name in ${choice//,/ }; do
+                "$there" "$name" || continue 2
+            done
+            echo "${choice//,/ }"
+            return 0
         done
-        echo "${choice//,/ }"
-        return 0
+        case "$PM" in dnf | zypper) ;; *) return 1 ;; esac
     done
-    if [ "$PM" = dnf ]; then
-        # The package may go by yet another name but still provide this one
-        for name in ${spec//[|,]/ }; do
-            if [ -n "$(dnf -q repoquery --whatprovides "$name" 2>/dev/null)" ]; then
-                echo "$name"
-                return 0
-            fi
-        done
-    fi
     return 1
 }
 
@@ -424,8 +488,8 @@ enable_epel() {
 
 # RPM Fusion has what Fedora can't ship: NVIDIA drivers and video codecs
 enable_rpmfusion() {
-    local release kind url=https://mirrors.rpmfusion.org
-    local -a files=()
+    local release kind url
+    local -a files
     case "$DISTRO" in
         fedora) release="fedora/rpmfusion-KIND-release-$(rpm -E %fedora)" ;;
         amzn) return 1 ;;
@@ -434,10 +498,15 @@ enable_rpmfusion() {
     if [ "$DISTRO" = fedora ] && grep -qi rawhide /etc/os-release; then
         release="fedora/rpmfusion-KIND-release-rawhide"
     fi
-    for kind in free nonfree; do
-        installed "rpmfusion-$kind-release" || files+=("$url/$kind/${release//KIND/$kind}.noarch.rpm")
+    # The first address forwards to a mirror, and now and then one of those is down
+    for url in https://mirrors.rpmfusion.org https://download1.rpmfusion.org; do
+        files=()
+        for kind in free nonfree; do
+            installed "rpmfusion-$kind-release" || files+=("$url/$kind/${release//KIND/$kind}.noarch.rpm")
+        done
+        if [ "${#files[@]}" -eq 0 ] || dnf install -y "${files[@]}"; then return 0; fi
     done
-    [ "${#files[@]}" -eq 0 ] || dnf install -y "${files[@]}"
+    return 1
 }
 
 enable_archives() {
@@ -577,12 +646,12 @@ aur_install() {
         pacman -T "$name" >/dev/null || depends+=("${name%%[<>=]*}")
     done < <(sed -nE "s/^[[:space:]]*(make|check)?depends(_$ARCH)? = //p" "$dir/.SRCINFO")
     if [ "${#depends[@]}" -gt 0 ]; then
-        pacman -S --needed --noconfirm --asdeps "${depends[@]}" || return 1
+        pacman_ -S --needed --asdeps "${depends[@]}" || return 1
     fi
     # shellcheck disable=SC2016
     as_user env PKGDEST="$dir/built" sh -c 'mkdir -p "$PKGDEST" && cd "$1" && makepkg --force --nocheck --noconfirm' \
         sh "$dir" || return 1
     mapfile -t files < <(find "$dir/built" -name '*.pkg.tar*' ! -name '*.sig' ! -name '*-debug-*')
-    [ "${#files[@]}" -gt 0 ] && pacman -U --needed --noconfirm "${files[@]}" || return 1
+    [ "${#files[@]}" -gt 0 ] && pacman_ -U --needed "${files[@]}" || return 1
     rm -rf "$dir"
 }

@@ -113,6 +113,18 @@ step() {
     [ -e "$finished" ] || problem "$title" "stopped halfway, see $LOG"
 }
 
+outcomes() { grep -cE '^(ok|skip|fail)' "$STATE/report"; }
+
+# accounted_for TITLE COMMAND...
+# What was asked for by name has to show up in the report in any case, also if
+# the command gives up without a word.
+accounted_for() {
+    local before
+    before="$(outcomes)"
+    "${@:2}"
+    [ "$(outcomes)" -gt "$before" ] || problem "$1" "could not be set up, see $LOG"
+}
+
 print_report() {
     local kind name detail problems absent
     absent="$(results absent | cut -f 2 | paste -sd, - | sed 's/,/, /g')"

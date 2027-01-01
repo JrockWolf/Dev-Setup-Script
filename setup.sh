@@ -433,6 +433,7 @@ prepare() {
     # Before any package brings its own along
     login_screen_now >"$STATE/login-screen"
     power_daemon >"$STATE/power-daemon"
+    repair_packages
     enable_archives
     if refresh_lists; then ok "Package lists"; else problem "Package lists" "could not be refreshed, see $LOG"; fi
     build_index
@@ -497,7 +498,7 @@ drop_missing_wms() {
 }
 
 run_steps() {
-    local name
+    local name title
     if [ "$PACKAGES" = yes ]; then
         step "Package lists" prepare
         # Arch and its relatives only support fully upgraded systems
@@ -514,7 +515,10 @@ run_steps() {
         if wants_x11_wm || wants_wayland_wm; then step "Tools for the desktop" shared_tools; fi
         if wants_x11_wm; then step "Tools for X11" x11_tools; fi
         if wants_wayland_wm; then step "Tools for Wayland" wayland_tools; fi
-        for name in "${WMS[@]}"; do step "$(wm_title "$name")" "wm_$name"; done
+        for name in "${WMS[@]}"; do
+            title="$(wm_title "$name")"
+            accounted_for "$title" step "$title" "wm_$name"
+        done
     fi
     # After the desktop, whose programs these tray icons can share
     if wants hardware; then
@@ -565,6 +569,7 @@ main() {
     read_options "$@"
     machine="$MACHINE"
     STATE="$(mktemp -d)" || die "Cannot create a temporary folder. Is the disk full?"
+    : >"$STATE/report"
     trap clean_up EXIT
     trap interrupted INT TERM HUP
     cd / || exit 1

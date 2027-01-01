@@ -32,7 +32,7 @@ xdg-user-dirs
 flatpak              emerge=sys-apps/flatpak
 jq                   emerge=app-misc/jq
 procps               dnf=procps-ng pacman=procps-ng xbps=procps-ng apk=procps-ng|procps emerge=sys-process/procps eopkg=procps-ng
-dbus                 apt=dbus-user-session|dbus-x11 apk=dbus,dbus-x11 emerge=sys-apps/dbus dnf=dbus|dbus-broker|dbus-daemon
+dbus                 apt=dbus-user-session|dbus-x11 apk=dbus,dbus-x11 emerge=sys-apps/dbus dnf=dbus|dbus-broker|dbus-daemon zypper=dbus-1
 elogind              dnf=- zypper=- eopkg=-
 polkit               apt=polkitd,pkexec|policykit-1 apk=polkit-elogind|polkit
 polkit-agent         apt=mate-polkit|lxpolkit|policykit-1-gnome dnf=mate-polkit|lxpolkit|polkit-gnome|lxqt-policykit pacman=mate-polkit|polkit-gnome zypper=mate-polkit|polkit-gnome xbps=mate-polkit|polkit-gnome|lxsession apk=mate-polkit|polkit-gnome|lxqt-policykit emerge=mate-extra/mate-polkit|gnome-extra/polkit-gnome eopkg=mate-polkit|polkit-gnome
@@ -55,7 +55,7 @@ x11-headers          apt=libx11-dev,libxft-dev,libxinerama-dev dnf=pkgconfig(x11
 font-mono            apt=fonts-dejavu-core dnf=dejavu-sans-mono-fonts|fonts-ttf-dejavu pacman=ttf-dejavu zypper=dejavu-fonts xbps=dejavu-fonts-ttf apk=font-dejavu|ttf-dejavu emerge=media-fonts/dejavu eopkg=font-dejavu-ttf|dejavu-fonts-ttf
 font-emoji           apt=fonts-noto-color-emoji dnf=google-noto-color-emoji-fonts|google-noto-emoji-color-fonts|fonts-ttf-noto-emoji pacman=noto-fonts-emoji zypper=google-noto-coloremoji-fonts|noto-coloremoji-fonts xbps=noto-fonts-emoji apk=font-noto-emoji emerge=media-fonts/noto-emoji eopkg=font-noto-emoji-ttf|noto-emoji-ttf
 font-awesome         apt=fonts-font-awesome dnf=fontawesome-6-free-fonts|fontawesome-fonts|fonts-ttf-awesome6|fonts-ttf-awesome pacman=otf-font-awesome|ttf-font-awesome|woff2-font-awesome zypper=fontawesome-fonts xbps=font-awesome6|font-awesome5|font-awesome emerge=media-fonts/fontawesome eopkg=font-awesome-ttf
-font-nerd-symbols    apt=fonts-nerd-symbols dnf=symbols-only-nerd-fonts|nerd-fonts-symbols-only pacman=ttf-nerd-fonts-symbols zypper=symbols-only-nerd-fonts xbps=nerd-fonts-symbols-ttf apk=font-nerd-fonts-symbols|font-symbols-only-nerd emerge=media-fonts/symbols-nerd-font eopkg=font-symbols-nerd-ttf|nerd-fonts-symbols-ttf
+font-nerd-symbols    apt=fonts-nerd-symbols dnf=symbols-only-nerd-fonts|nerd-fonts-symbols-only pacman=ttf-nerd-fonts-symbols zypper=symbols-only-nerd-fonts|nerdfonts-symbolsonly-fonts xbps=nerd-fonts-symbols-ttf apk=font-nerd-fonts-symbols|font-symbols-only-nerd emerge=media-fonts/symbols-nerd-font eopkg=font-symbols-nerd-ttf|nerd-fonts-symbols-ttf
 
 # ── Shared by the window managers ────────────────────────────────
 alacritty
@@ -66,11 +66,11 @@ rofi
 picom
 feh
 nitrogen
-dunst                dnf=dunst|xfce4-notifyd
+dunst                dnf=dunst|xfce4-notifyd zypper=dunst|xfce4-notifyd
 maim
 xdotool
 i3lock
-xss-lock             apk=xss-lock|xautolock
+xss-lock             apk=xss-lock|xautolock zypper=xss-lock|xautolock
 numlockx
 cbatticon
 thunar               dnf=Thunar|thunar xbps=Thunar|thunar
@@ -95,7 +95,7 @@ portal-hyprland      xdg-desktop-portal-hyprland
 
 # ── Window managers ──────────────────────────────────────────────
 i3                   apt=i3-wm pacman=i3-wm apk=i3wm|i3wm-gaps
-i3status
+i3status             zypper=i3status|i3status-rust
 sway
 hyprland
 hypridle
@@ -112,10 +112,11 @@ dmenu                apt=suckless-tools
 kde                  apt=kde-plasma-desktop,sddm-theme-breeze|kde-plasma-desktop dnf=@kde-desktop|task-plasma6-minimal|task-plasma5-minimal|plasma-desktop,plasma-workspace pacman=plasma-desktop zypper=patterns-kde-kde_plasma xbps=kde-plasma|kde5 apk=plasma-desktop-meta|plasma-desktop emerge=kde-plasma/plasma-meta eopkg=plasma-desktop
 konsole              emerge=kde-apps/konsole
 dolphin              emerge=kde-apps/dolphin
-plasma-nm            emerge=kde-plasma/plasma-nm dnf=plasma-nm|plasma-applet-nm
-plasma-pa            emerge=kde-plasma/plasma-pa
-powerdevil           emerge=kde-plasma/powerdevil
-kscreen              emerge=kde-plasma/kscreen
+bluedevil            emerge=kde-plasma/bluedevil zypper=bluedevil6|bluedevil5
+plasma-nm            emerge=kde-plasma/plasma-nm dnf=plasma-nm|plasma-applet-nm zypper=plasma6-nm|plasma-nm5
+plasma-pa            emerge=kde-plasma/plasma-pa zypper=plasma6-pa|plasma5-pa
+powerdevil           emerge=kde-plasma/powerdevil zypper=powerdevil6|powerdevil5
+kscreen              emerge=kde-plasma/kscreen zypper=kscreen6|kscreen5
 xfce                 apt=xfce4,xfce4-terminal,xfce4-screensaver|xfce4,xfce4-terminal dnf=@xfce-desktop|task-xfce-minimal pacman=xfce4,xfce4-terminal zypper=patterns-xfce-xfce xbps=xfce4 apk=xfce4,xfce4-terminal emerge=xfce-base/xfce4-meta,x11-terms/xfce4-terminal eopkg=xfce4-desktop|xfce4-session,xfce4-panel,xfwm4,xfdesktop,xfce4-terminal
 xfce4-screensaver    emerge=xfce-extra/xfce4-screensaver
 xfce4-notifyd        emerge=xfce-extra/xfce4-notifyd
@@ -179,14 +180,14 @@ openssl-headers      openssl-devel apt=libssl-dev dnf=openssl-devel|lib64openssl
 git-lfs              emerge=dev-vcs/git-lfs
 tmux
 python               python3,python3-pip apt=python3,python3-pip,python3-venv dnf=python3,python3-pip|python,python-pip pacman=python,python-pip apk=python3,py3-pip emerge=dev-lang/python,dev-python/pip eopkg=python3
-python-psutil        python3-psutil dnf=python3-psutil|python-psutil pacman=python-psutil zypper=python3-psutil|python313-psutil apk=py3-psutil emerge=dev-python/psutil eopkg=python-psutil
+python-psutil        python3-psutil dnf=python3-psutil|python-psutil pacman=python-psutil apk=py3-psutil emerge=dev-python/psutil eopkg=python-psutil
 libatomic            apt=libatomic1 zypper=libatomic1 pacman=libatomic|gcc-libs emerge=- eopkg=libgcc
 nodejs               nodejs,npm dnf=nodejs,npm|nodejs,nodejs-npm|nodejs zypper=nodejs-default,npm-default xbps=nodejs emerge=net-libs/nodejs eopkg=nodejs
 rust                 rustup apt=rustup|cargo dnf=rustup|cargo emerge=dev-lang/rust-bin|dev-lang/rust
 go                   apt=golang-go dnf=golang emerge=dev-lang/go eopkg=golang
 java                 apt=openjdk-21-jdk|default-jdk dnf=java-21-openjdk-devel|java-latest-openjdk-devel pacman=jdk21-openjdk zypper=java-21-openjdk-devel xbps=openjdk21 apk=openjdk21 emerge=dev-java/openjdk-bin:21 eopkg=openjdk-21
 psql                 postgresql-client dnf=postgresql|postgresql15 pacman=postgresql-libs zypper=postgresql apk=postgresql19-client|postgresql18-client|postgresql17-client|postgresql16-client emerge=dev-db/postgresql eopkg=postgresql
-httpie               dnf=httpie|python3-httpie zypper=httpie|python313-httpie emerge=net-misc/httpie|dev-python/httpie
+httpie               dnf=httpie|python3-httpie emerge=net-misc/httpie|dev-python/httpie
 docker               apt=docker.io dnf=moby-engine|docker emerge=app-containers/docker,app-containers/docker-cli
 docker-compose       apt=docker-compose-v2|docker-compose apk=docker-cli-compose|docker-compose emerge=app-containers/docker-compose
 docker-buildx        apk=docker-cli-buildx emerge=app-containers/docker-buildx

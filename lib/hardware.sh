@@ -94,15 +94,17 @@ nvidia_driver() {
             zypper)
                 case "$DISTRO" in
                     *tumbleweed*) pm_install openSUSE-repos-Tumbleweed-NVIDIA ;;
+                    *slowroll*) pm_install openSUSE-repos-Slowroll-NVIDIA ;;
                     *) pm_install openSUSE-repos-Leap-NVIDIA ;;
                 esac
                 zypper_ refresh && build_index
-                package="$(grep -xE 'nvidia-video-G[0-9]+' "$STATE/index" | sort -V | tail -n 1)"
-                release="${package##*-}"
-                if [ "$generation" = open ]; then
-                    pm_install "nvidia-open-driver-$release-signed-kmp-default" "$package" && done_by="open kernel module"
-                else
-                    pm_install nvidia-driver-G06-kmp-default nvidia-video-G06 && done_by="580 series"
+                # The meta package keeps the kernel module at the version of all the rest
+                package="$(grep -xE 'nvidia-open-driver-G[0-9]+-signed-kmp-meta' "$STATE/index" | sort -V | tail -n 1)"
+                release="$(grep -oE 'G[0-9]+' <<<"$package")"
+                if [ "$generation" = 580 ]; then
+                    pm_install nvidia-driver-G06-kmp-default nvidia-video-G06 nvidia-gl-G06 && done_by="580 series"
+                elif [ -n "$package" ]; then
+                    pm_install "$package" "nvidia-video-$release" "nvidia-gl-$release" && done_by="open kernel module"
                 fi
                 ;;
             xbps)

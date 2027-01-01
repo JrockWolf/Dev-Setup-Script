@@ -262,9 +262,16 @@ accepts() {
 
 # ── X11 window managers ──────────────────────────────────────────
 wm_i3() {
-    needed i3 i3status || return
-    put i3/config .config/i3/config 644 "$(tag_for i3 4.22 gaps)"
-    put i3status/config .config/i3status/config
+    local status=""
+    needed i3 i3status || have i3 || return
+    if have i3status; then
+        status=i3status
+        put i3status/config .config/i3status/config
+    elif have i3status-rs; then     # all that openSUSE Leap has
+        status=i3status-rust
+        put i3status-rust/config.toml .config/i3status-rust/config.toml
+    fi
+    put i3/config .config/i3/config 644 "$(tag_for i3 4.22 gaps)" "$status"
     session_entry xsessions i3 i3 i3
     accepts i3 i3 -C -c "$USER_HOME/.config/i3/config"
 }
@@ -305,6 +312,7 @@ qtile_from_pypi() {
     case "$PM" in
         apt) pm_install libcairo2 libpangocairo-1.0-0 libxcb-render0 libxcb-cursor0 ;;
         dnf) pm_install cairo pango libxcb xcb-util-cursor ;;
+        zypper) pm_install libcairo2 libpango-1_0-0 libxcb-render0 libxcb-cursor0 ;;
         *) ;;
     esac
     python3 -m venv /opt/qtile &&
@@ -379,13 +387,14 @@ hyprland_copr() {
 }
 
 wm_hyprland() {
-    local version tags="" file=hyprland.conf idle=hyprlang
+    local version tags="" file=hyprland.conf idle=hyprlang archive=""
     if ! offered hyprland && [ -n "$(hyprland_copr)" ]; then
-        pm_install 'dnf-command(copr)'
+        dnf copr --help >/dev/null 2>&1 || pm_install 'dnf5-command(copr)'
         dnf copr enable -y "$(hyprland_copr)" && build_index
+        archive=" and nothing came from the community archive $(hyprland_copr)"
     fi
     if ! offered hyprland && ! have Hyprland; then
-        problem Hyprland "$DISTRO_NAME has no package for it. Sway is the closest one that is available."
+        problem Hyprland "$DISTRO_NAME has no package for it$archive. Sway is the closest one that is available."
         return
     fi
     needed hyprland || have Hyprland || return

@@ -195,7 +195,12 @@ for_window [title="Picture-in-Picture"]   floating enable, sticky enable
 
 # ── i3bar (built-in status bar) ───────────────────────────────────
 bar {
+    # [i3status]
     status_command  i3status --config $HOME/.config/i3status/config
+    # [/i3status]
+    # [i3status-rust]
+    status_command  i3status-rs $HOME/.config/i3status-rust/config.toml
+    # [/i3status-rust]
     position        top
     font            pango:monospace 10
     separator_symbol " "

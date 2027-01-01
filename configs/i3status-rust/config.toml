@@ -1,0 +1,54 @@
+# ================================================================
+#  i3status-rust Config — Black & Purple Theme
+#  The same bar for distros without i3status, such as openSUSE Leap
+#  Blocks marked [laptop] / [desktop] are kept or dropped by install.sh
+# ================================================================
+
+[theme]
+theme = "native"
+
+[theme.overrides]
+warning_fg  = "#ffaa00"
+critical_fg = "#ff4466"
+
+[[block]]
+block    = "cpu"
+format   = " CPU $utilization "
+
+[[block]]
+block    = "memory"
+format   = " MEM $mem_used_percents "
+
+[[block]]
+block    = "disk_space"
+path     = "/"
+format   = " DISK $available "
+alert_unit = "GB"
+warning  = 10.0
+alert    = 5.0
+
+[[block]]
+block    = "net"
+format   = " {WIFI $ssid $signal_strength|ETH $ip} "
+inactive_format = ""
+missing_format  = ""
+
+# [laptop]
+[[block]]
+block    = "battery"
+format              = " BAT $percentage {$time |}"
+charging_format     = " CHR $percentage {$time |}"
+empty_format        = " BAT $percentage {$time |}"
+not_charging_format = " FULL $percentage "
+full_format         = " FULL $percentage "
+missing_format      = ""
+
+# [/laptop]
+[[block]]
+block    = "sound"
+format   = " VOL {$volume|muted} "
+
+[[block]]
+block    = "time"
+interval = 5
+format   = " $timestamp.datetime(f:'%a %Y-%m-%d  %H:%M') "

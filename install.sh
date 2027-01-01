@@ -137,13 +137,14 @@ install_tools() {
     info "Installing first:$tools"
     # shellcheck disable=SC2086  # a list of packages
     if has apt-get; then
-        apt-get -qq update
-        DEBIAN_FRONTEND=noninteractive apt-get -y -qq install $tools ca-certificates
+        # The update check of a desktop may be at work at the same time
+        apt-get -qq update || { sleep 20; apt-get -qq update; }
+        DEBIAN_FRONTEND=noninteractive apt-get -y -qq -o DPkg::Lock::Timeout=600 install $tools ca-certificates
     elif has dnf; then dnf -y -q --setopt=skip_if_unavailable=1 install $tools
     elif has microdnf; then microdnf -y install $tools
     elif has yum; then yum -y -q install $tools
     elif has pacman; then pacman -Sy --needed --noconfirm $tools
-    elif has zypper; then zypper --non-interactive install $tools
+    elif has zypper; then ZYPP_LOCK_TIMEOUT=600 zypper --non-interactive install $tools
     elif has xbps-install; then xbps-install -Suy xbps && xbps-install -Sy $tools
     elif has apk; then apk add --no-cache $tools
     elif has emerge; then emerge --quiet $tools
@@ -182,6 +183,11 @@ main() {
             --dry-run) dry=yes ;;
         esac
     done
+    # The sudo of openSUSE and the su of Debian leave some of these out
+    for dir in /usr/local/sbin /usr/local/bin /usr/sbin /usr/bin /sbin /bin; do
+        case ":$PATH:" in *":$dir:"*) ;; *) PATH="$PATH:$dir" ;; esac
+    done
+    export PATH
     [ "$(uname -s)" = Linux ] || fail "This is for Linux, and this computer runs $(uname -s)."
     case "${PREFIX:-}" in *com.termux*) fail "Termux on Android can't run Linux desktops, so this won't work here." ;; esac
 
