@@ -1,0 +1,376 @@
+# shellcheck shell=bash
+# ================================================================
+#  Graphics, sound, Bluetooth, network and the laptop/desktop tuning
+# ================================================================
+
+wants_wm() { [[ " ${WMS[*]} " == *" $1 "* ]]; }
+
+# ── Graphics ─────────────────────────────────────────────────────
+setup_graphics() {
+    local gpu
+    extras mesa
+    for gpu in "${WANT_GPUS[@]}"; do
+        case "$gpu" in
+            nvidia) nvidia_driver ;;
+            amd)
+                [ "$DISTRO" != debian ] || enable_nonfree       # for the firmware
+                needed amd-graphics && ok "AMD graphics" "Mesa"
+                extras amd-x11 amd-firmware
+                ;;
+            intel)
+                [ "$DISTRO" != debian ] || enable_nonfree
+                needed intel-graphics && ok "Intel graphics" "Mesa"
+                extras intel-video intel-firmware
+                ;;
+        esac
+    done
+}
+
+# Installs the first of these packages that exists and works
+first_of() {
+    local name
+    for name; do
+        if available "$name" && pm_install "$name"; then return 0; fi
+    done
+    return 1
+}
+
+nvidia_driver() {
+    local generation package="" done_by="" release
+    generation="$(nvidia_generation)"
+    if [ "$LIBC" = musl ]; then
+        skipped "NVIDIA driver" "NVIDIA makes none for $DISTRO_NAME, the free nouveau driver stays in use"
+        return
+    fi
+    case "$PM" in apt | xbps) enable_nonfree ;; esac
+
+    if [ "$IS_UBUNTU" = yes ]; then
+        # Ubuntu's own tool knows the right driver for every card
+        pm_install ubuntu-drivers-common && ubuntu-drivers install
+        if dpkg-query -W -f='${db:Status-Status}\n' 'nvidia-driver-*' 2>/dev/null | grep -qx installed; then
+            done_by="chosen by ubuntu-drivers"
+        else
+            case "$generation" in
+                open) package="$(grep -xE 'nvidia-driver-[0-9]+-open' "$STATE/index" | sort -V | tail -n 1)" ;;
+                580) package=nvidia-driver-580 ;;
+            esac
+            if [ -n "$package" ] && pm_install "$package"; then done_by="$package"; fi
+        fi
+    elif [ "$PM" = apt ]; then
+        pm_install nvidia-detect "linux-headers-$(dpkg --print-architecture)"
+        package="$(nvidia-detect | grep -oE 'nvidia-(legacy-[0-9a-z]+-|tesla-([0-9]+-)?)?driver' | head -n 1)"
+        if [ -n "$package" ] && pm_install "$package"; then done_by="$package"; fi
+    elif have mhwd; then        # Manjaro
+        mhwd -a pci nonfree 0300 && done_by="chosen by mhwd"
+    elif have chwd; then        # CachyOS
+        chwd -a && done_by="chosen by chwd"
+    elif [ "$generation" = old ]; then
+        skipped "NVIDIA driver" "this card is too old for the current ones, the free nouveau driver stays in use"
+        return
+    else
+        case "$PM" in
+            dnf)
+                if [ "$generation" = 580 ] && available akmod-nvidia-580xx; then
+                    pm_install akmod-nvidia-580xx && done_by="RPM Fusion, 580 series"
+                elif pm_install akmod-nvidia; then done_by="RPM Fusion"
+                fi
+                ;;
+            pacman)
+                # Built for every installed kernel, so that one is never left out
+                for release in /usr/lib/modules/*/pkgbase; do
+                    [ -r "$release" ] && pm_install "$(cat "$release")-headers"
+                done
+                if [ "$generation" = open ]; then
+                    pm_install nvidia-open-dkms nvidia-utils && done_by="open kernel module"
+                elif aur_install nvidia-580xx-utils; then done_by="580 series from the AUR"
+                fi
+                ;;
+            zypper)
+                case "$DISTRO" in
+                    *tumbleweed*) pm_install openSUSE-repos-Tumbleweed-NVIDIA ;;
+                    *) pm_install openSUSE-repos-Leap-NVIDIA ;;
+                esac
+                zypper_ refresh && build_index
+                package="$(grep -xE 'nvidia-video-G[0-9]+' "$STATE/index" | sort -V | tail -n 1)"
+                release="${package##*-}"
+                if [ "$generation" = open ]; then
+                    pm_install "nvidia-open-driver-$release-signed-kmp-default" "$package" && done_by="open kernel module"
+                else
+                    pm_install nvidia-driver-G06-kmp-default nvidia-video-G06 && done_by="580 series"
+                fi
+                ;;
+            xbps)
+                if [ "$generation" = 580 ] && first_of nvidia580 nvidia; then done_by="580 series"
+                elif pm_install nvidia; then done_by="void-repo-nonfree"
+                fi
+                ;;
+            eopkg)
+                case "$(uname -r)" in
+                    *lts*) pm_install nvidia-glx-driver && done_by="Solus" ;;
+                    *) pm_install nvidia-glx-driver-current && done_by="Solus" ;;
+                esac
+                ;;
+        esac
+    fi
+    if [ -z "$done_by" ]; then
+        problem "NVIDIA driver" "could not be installed on $DISTRO_NAME, the free nouveau driver stays in use"
+        return
+    fi
+    # Wayland needs this; it is the default only in the newest drivers
+    mkdir -p /etc/modprobe.d
+    echo "options nvidia_drm modeset=1" >/etc/modprobe.d/dev-setup-nvidia.conf
+    ok "NVIDIA driver" "$done_by"
+    if secure_boot; then
+        remember "Secure Boot is on. If the NVIDIA driver doesn't load, sign its module (your distro's wiki explains how) or switch Secure Boot off in the firmware."
+    fi
+}
+
+secure_boot() {
+    local file
+    for file in "$SYS"/firmware/efi/efivars/SecureBoot-*; do
+        [ -r "$file" ] && [ "$(od -An -tu1 -j4 -N1 "$file" 2>/dev/null | tr -d ' ')" = 1 ] && return 0
+    done
+    return 1
+}
+
+# ── Sound ────────────────────────────────────────────────────────
+# The sound server that is there now, if any
+sound_server() {
+    if have pipewire-pulse || [ -e /usr/share/pipewire/pipewire-pulse.conf ] && have wireplumber; then echo pipewire
+    elif have pulseaudio; then echo pulseaudio
+    fi
+}
+
+setup_sound() {
+    local name
+    extras alsa-utils sof-firmware
+    if [ "$WANT_SOUND" = pulseaudio ]; then
+        needed pulseaudio pactl && ok PulseAudio
+        [ "$WANT_BLUETOOTH" = no ] || extras pulseaudio-bluetooth
+        return
+    fi
+    if have pulseaudio; then
+        # Only one of them can own the sound card
+        case "$PM" in
+            pacman | dnf | zypper | xbps)
+                for name in pulseaudio-alsa pulseaudio-bluetooth pulseaudio-module-bluetooth pulseaudio; do
+                    if installed "$name"; then pm_remove "$name"; fi
+                done
+                ;;
+            apt)
+                if have systemctl; then systemctl --global disable pulseaudio.service pulseaudio.socket; fi
+                ;;
+        esac
+    fi
+    needed pipewire pactl && ok PipeWire
+    extras pipewire-alsa pipewire-gstreamer
+    [ "$WANT_BLUETOOTH" = no ] || extras pipewire-bluetooth
+    if have systemctl; then
+        for name in pipewire.socket pipewire-pulse.socket wireplumber.service; do
+            systemctl --global enable "$name"
+        done
+    elif wants_wm kde || wants_wm xfce || wants_wm cinnamon; then
+        # No per-user services without systemd. The window managers start it
+        # from their session helper, the big desktops need an autostart entry.
+        put session/session.sh "$OURS/session" 755
+        user_dir "$USER_HOME/.config/autostart"
+        as_user sh -c 'cat >"$HOME/.config/autostart/dev-setup-sound.desktop"' <<EOF
+[Desktop Entry]
+Type=Application
+Name=PipeWire
+Exec=$USER_HOME/$OURS/session sound
+EOF
+    fi
+}
+
+# ── Bluetooth ────────────────────────────────────────────────────
+setup_bluetooth() {
+    needed bluez blueman || return
+    extras bluez-utils
+    service_enable bluetooth bluetoothd || { problem Bluetooth "its service could not be enabled"; return; }
+    service_start bluetooth
+    service_start bluetoothd
+    ok Bluetooth "blueman in the tray"
+}
+
+# ── Network ──────────────────────────────────────────────────────
+setup_wifi() {
+    if [ "$DISTRO" = debian ]; then
+        enable_nonfree
+        # Wi-Fi chips don't work without the firmware of their vendor
+        wifi_firmware
+    fi
+    needed networkmanager networkmanager-wifi || return
+    extras nmtui nm-applet
+    ok "NetworkManager" "network icon in the tray, or run nmtui"
+}
+
+wifi_firmware() {
+    local device
+    for device in "$SYS"/bus/pci/devices/*; do
+        case "$(read_first "$device/class")" in 0x0280*) ;; *) continue ;; esac
+        case "$(read_first "$device/vendor")" in
+            0x8086) extras firmware-iwlwifi ;;
+            0x10ec) extras firmware-realtek ;;
+            0x168c | 0x17cb) extras firmware-atheros ;;
+            0x14e4) extras firmware-brcm80211 ;;
+            0x14c3) extras firmware-mediatek firmware-misc-nonfree ;;
+        esac
+    done
+}
+
+# wifi_profile SSID PASSWORD    the same network, as a NetworkManager file
+wifi_profile() {
+    local dir=/etc/NetworkManager/system-connections file
+    file="$dir/${1//\//_}.nmconnection"
+    [ -n "$1" ] && [ ! -e "$file" ] || return 0
+    mkdir -p "$dir"
+    (
+        umask 077
+        printf '[connection]\nid=%s\ntype=wifi\n\n[wifi]\nmode=infrastructure\nssid=%s\n' "$1" "$1"
+        if [ -n "$2" ]; then printf '\n[wifi-security]\nkey-mgmt=wpa-psk\npsk=%s\n' "$2"; fi
+        printf '\n[ipv4]\nmethod=auto\n\n[ipv6]\nmethod=auto\n'
+    ) >"$file"
+    chmod 600 "$file"
+    echo "copied the Wi-Fi network $1"
+}
+
+# Saved networks of iwd, wpa_supplicant and Debian's interfaces file
+import_wifi() {
+    local file ssid password
+    for file in /var/lib/iwd/*.psk /var/lib/iwd/*.open; do
+        [ -f "$file" ] || continue
+        ssid="$(basename "$file")"
+        ssid="${ssid%.*}"
+        case "$ssid" in =*) continue ;; esac        # names that iwd had to encode
+        password="$(sed -n 's/^Passphrase=//p' "$file" | head -n 1)"
+        [ -n "$password" ] || password="$(sed -n 's/^PreSharedKey=//p' "$file" | head -n 1)"
+        wifi_profile "$ssid" "$password"
+    done
+    for file in /etc/wpa_supplicant/*.conf /etc/wpa_supplicant.conf; do
+        [ -f "$file" ] || continue
+        while IFS=$'\t' read -r ssid password; do
+            wifi_profile "$ssid" "$password"
+        done < <(awk '
+            function value(line) { sub(/^[^=]*=[ \t]*/, "", line); sub(/[ \t]+$/, "", line); gsub(/^"|"$/, "", line); return line }
+            /^[ \t]*network[ \t]*=/ { ssid = ""; psk = "" }
+            /^[ \t]*ssid[ \t]*=/ { ssid = value($0) }
+            /^[ \t]*psk[ \t]*=/ { psk = value($0) }
+            /^[ \t]*}/ && ssid != "" { print ssid "\t" psk; ssid = "" }' "$file")
+    done
+    if [ -f /etc/network/interfaces ]; then
+        while IFS=$'\t' read -r ssid password; do
+            wifi_profile "$ssid" "$password"
+        done < <(awk '
+            function rest() { sub(/^[ \t]*[^ \t]+[ \t]+/, ""); gsub(/^"|"$/, ""); return $0 }
+            $1 == "iface" { if (ssid != "") print ssid "\t" psk; ssid = ""; psk = "" }
+            $1 == "wpa-ssid" { ssid = rest() }
+            $1 == "wpa-psk" { psk = rest() }
+            END { if (ssid != "") print ssid "\t" psk }' /etc/network/interfaces)
+    fi
+}
+
+# A fixed address would be lost in the move
+has_fixed_address() {
+    grep -qsE '^[[:space:]]*iface[[:space:]]+[^[:space:]]+[[:space:]]+inet6?[[:space:]]+static' /etc/network/interfaces ||
+        grep -qsE '^[[:space:]]*Address[[:space:]]*=' /etc/systemd/network/*.network ||
+        grep -qsE '^[[:space:]]*static[[:space:]]+ip_address' /etc/dhcpcd.conf
+}
+
+# The very last step: from the next boot on, NetworkManager is in charge.
+switch_network() {
+    local rival
+    release_services
+    if ! service_file NetworkManager; then return; fi
+    if LC_ALL=C nmcli -t -f RUNNING general 2>/dev/null | grep -qx running; then return; fi     # it already is
+    if [ ! -d /etc/netplan ] && has_fixed_address; then
+        service_disable NetworkManager
+        remember "Your network has a fixed address, so it was left as it is. To use NetworkManager instead, set the address up in nmtui first."
+        return
+    fi
+    import_wifi
+    if ls /etc/netplan/*.yaml >/dev/null 2>&1 && ! grep -qs NetworkManager /etc/netplan/*.yaml; then
+        # Ubuntu Server: netplan hands everything it knows to NetworkManager,
+        # fixed addresses and Wi-Fi passwords included
+        printf 'network:\n  version: 2\n  renderer: NetworkManager\n' >/etc/netplan/90-dev-setup.yaml
+        chmod 600 /etc/netplan/90-dev-setup.yaml
+    fi
+    for rival in systemd-networkd systemd-networkd-wait-online dhcpcd iwd connman wicked netctl; do
+        service_enabled "$rival" && service_disable "$rival"
+    done
+    if [ "$(init_system)" = systemd ]; then
+        systemctl disable systemd-networkd.socket 2>/dev/null
+    fi
+    move_interfaces
+    service_enable NetworkManager || problem NetworkManager "its service could not be enabled"
+    remember "From the next start on, NetworkManager runs your network. If the Wi-Fi doesn't come back by itself, pick it from the network icon or in nmtui."
+}
+
+# Debian keeps its hands off everything in this file, so a laptop's Wi-Fi
+# would never show up in the tray.
+move_interfaces() {
+    local file=/etc/network/interfaces
+    grep -qsE '^[[:space:]]*iface[[:space:]]+wl[^[:space:]]*[[:space:]]+inet[[:space:]]+dhcp' "$file" || return 0
+    import_wifi
+    mkdir -p /var/backups/dev-setup
+    cp -p "$file" /var/backups/dev-setup/interfaces
+    awk '
+        $1 ~ /^(iface|auto|allow-|mapping|source|source-directory)/ { off = 0 }
+        $1 == "iface" && $2 ~ /^wl/ { off = 1 }
+        ($1 == "auto" || $1 ~ /^allow-/) && $2 ~ /^wl/ && NF == 2 { print "# moved to NetworkManager: " $0; next }
+        off && !/^[ \t]*(#|$)/ { print "# moved to NetworkManager: " $0; next }
+        { print }' /var/backups/dev-setup/interfaces >"$file"
+}
+
+# ── Laptop ───────────────────────────────────────────────────────
+power_daemon() {
+    local name
+    for name in tlp power-profiles-daemon tuned auto-cpufreq laptop-mode com.system76.PowerDaemon; do
+        service_enabled "$name" && { echo "$name"; return 0; }
+    done
+    return 1
+}
+
+setup_laptop() {
+    local daemon
+    daemon="$(cat "$STATE/power-daemon" 2>/dev/null)"
+    if [ -n "$daemon" ]; then
+        ok "Power saving" "$daemon was already there"
+    else
+        # KDE has a switch for power-profiles-daemon; elsewhere TLP saves more
+        daemon=tlp
+        if wants_wm kde; then daemon=power-profiles-daemon; fi
+        if needed "$daemon" && service_enable "$daemon"; then
+            service_start "$daemon"
+            ok "Power saving" "$daemon"
+        fi
+    fi
+    if grep -qsm1 GenuineIntel /proc/cpuinfo; then
+        extras thermald         # keeps Intel laptops from overheating
+        if service_file thermald; then service_enable thermald; fi
+    fi
+    # Lets the brightness keys work where no login manager hands out the right
+    if getent group video >/dev/null; then add_to_group video; fi
+    x11_options 40-dev-setup-mouse.conf 40-dev-setup-touchpad.conf
+    ok "Laptop settings" "touchpad, brightness keys, battery warnings, suspend on battery"
+}
+
+# ── Desktop ──────────────────────────────────────────────────────
+setup_desktop() {
+    x11_options 40-dev-setup-mouse.conf
+    ok "Desktop settings" "full performance, never sleeps by itself, NumLock on"
+}
+
+x11_options() {
+    local dir=/etc/X11/xorg.conf.d name
+    rm -f "$dir"/40-dev-setup-*.conf        # left over if the machine type changed
+    mkdir -p "$dir"
+    for name; do cat "$SRC/configs/xorg/$name" >"$dir/$name"; done
+}
+
+add_to_group() {
+    [ "$USER_NAME" != root ] || return 0
+    if have usermod; then usermod -aG "$1" "$USER_NAME"
+    else addgroup "$USER_NAME" "$1"
+    fi
+}

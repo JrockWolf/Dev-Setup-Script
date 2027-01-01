@@ -10,6 +10,7 @@
 #    session lock            lock the screen now
 #    session idle-suspend    suspend, but only when running on battery
 #    session battery         "82%", "82%+" while charging, or nothing
+#    session sound           PipeWire, on systems without systemd
 #    session dwm-status      status text loop for dwm's bar
 # ================================================================
 
@@ -164,7 +165,7 @@ start_polkit_agent() {
 
 # systemd starts PipeWire for each user on its own. OpenRC, runit and the
 # others have no per-user services, so the session has to do it.
-start_audio() {
+start_sound() {
     [ -d /run/systemd/system ] && return 0
     have pipewire || return 0
     once pipewire
@@ -214,7 +215,7 @@ start() {
     [ -n "${SWAYSOCK:-}" ] || wallpaper "$wm"
     once blueman-applet
     start_polkit_agent
-    start_audio
+    start_sound
     # [laptop]
     pgrep -f 'dev-setup/session battery-watch' >/dev/null 2>&1 || "$SELF" battery-watch >/dev/null 2>&1 &
     # [/laptop]
@@ -237,6 +238,7 @@ case "${1:-}" in
     idle-suspend)  idle_suspend ;;
     battery)       battery ;;
     battery-watch) battery_watch ;;
+    sound)         start_sound ;;
     dwm-status)    dwm_status ;;
     *)             sed -n '2,/^# ====.*$/p' "$0" | sed -n 's/^#  \{0,1\}//p'; exit 1 ;;
 esac
