@@ -64,6 +64,13 @@ unwanted() {
     done
 }
 
+# One archive that can't be reached must not block all the others. Fedora
+# skips it by itself, RHEL and its relatives refuse to do anything at all.
+dnf() { command dnf --setopt=skip_if_unavailable=1 "$@"; }
+
+# And this tells whether an archive really answers
+dnf_reaches() { command dnf --setopt="$1.skip_if_unavailable=0" makecache --repo="$1"; }
+
 pm_install() {
     case "$PM" in
         apt)
@@ -272,14 +279,19 @@ add_packages() {
     fi
     [ "${#missing[@]}" -eq 0 ] || echo "+ $DISTRO_NAME has no package for: ${missing[*]}"
     [ "${#failed[@]}" -eq 0 ] || echo "+ failed: ${failed[*]}"
-    if [ "$mode" = needed ]; then
-        [ "${#missing[@]}" -eq 0 ] || problem "${missing[*]}" "$DISTRO_NAME has no package for this"
-        [ "${#failed[@]}" -eq 0 ] || problem "${failed[*]}" "could not be installed"
-    fi
+    if [ "$mode" != extras ] && [ "${#failed[@]}" -gt 0 ]; then problem "${failed[*]}" "could not be installed"; fi
+    case "$mode:${#missing[@]}" in
+        *:0) ;;
+        needed:*) problem "${missing[*]}" "$DISTRO_NAME has no package for this" ;;
+        helpers:*) for key in "${missing[@]}"; do report absent "$key"; done ;;
+    esac
     [ $((${#missing[@]} + ${#failed[@]})) -eq 0 ]
 }
 
 needed() { add_packages needed "$@"; }
+# Worth having, but everything works without. Where the distro has no package
+# for one, that is a note at the end and no failure: trying again can't help.
+helpers() { add_packages helpers "$@" || true; }
 extras() { add_packages extras "$@" || true; }
 
 # ── The distro's own extra archives ──────────────────────────────
@@ -380,7 +392,7 @@ needs_epel() {
 }
 
 enable_epel() {
-    local major="${DISTRO_VERSION%%.*}"
+    local major="${DISTRO_VERSION%%.*}" name
     dnf install -y dnf-plugins-core
     case "$DISTRO" in
         ol)
@@ -396,6 +408,9 @@ enable_epel() {
             dnf install -y epel-release
             ;;
     esac
+    name="$(repo_sections /etc/yum.repos.d/*epel*.repo | head -n 1)"
+    { [ -n "$name" ] && dnf_reaches "$name"; } ||
+        problem EPEL "can't be reached, and most of the desktop comes from this archive. Please try again later"
 }
 
 # RPM Fusion has what Fedora can't ship: NVIDIA drivers and video codecs
@@ -482,11 +497,11 @@ EOF
         -o APT::Get::List-Cleanup=0 -o APT::Update::Error-Mode=any || { rm -f "$file"; return 1; }
 }
 
-# The enabled [sections] of a repo file
+# The enabled [sections] of repo files
 repo_sections() {
     awk '/^\[/ { if (on) print id; id = substr($0, 2, index($0, "]") - 2); on = 1 }
         /^enabled[ \t]*=[ \t]*0/ { on = 0 }
-        END { if (on) print id }' "$1"
+        END { if (on) print id }' "$@"
 }
 
 # rpm_vendor NAME REPO_FILE_URL|-    with "-" the repo file comes from stdin
@@ -500,7 +515,7 @@ rpm_vendor() {
     if [ "$2" = - ]; then cat >"$file"; else fetch "$2" "$file"; fi || return 1
     for name in $(repo_sections "$file"); do
         case "$PM" in
-            dnf) dnf makecache --repo="$name" ;;
+            dnf) dnf_reaches "$name" ;;
             zypper) zypper_ refresh "$name" ;;
         esac || { rm -f "$file"; return 1; }
     done

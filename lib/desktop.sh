@@ -167,7 +167,8 @@ seat_services() {
 
 # What every window manager here needs, whatever the display server
 shared_tools() {
-    needed dbus polkit polkit-agent pavucontrol playerctl notify-send pactl portal portal-gtk
+    needed dbus polkit
+    helpers polkit-agent pavucontrol playerctl notify-send pactl portal portal-gtk
     extras rofi lxappearance xdg-user-dirs
     if ! have rofi; then
         extras dmenu
@@ -185,8 +186,9 @@ shared_tools() {
 
 x11_tools() {
     if ! needed xserver xinit x11-libinput; then have_xorg || return; fi
-    needed xrandr xset xsetroot setxkbmap picom feh dunst maim xdotool i3lock xss-lock
-    extras xprop nitrogen xterm
+    needed xrandr xset xsetroot setxkbmap i3lock
+    helpers picom feh dunst maim xdotool
+    extras xss-lock xprop nitrogen xterm        # the session helper can lock without xss-lock
     if [ "$MACHINE" = desktop ]; then extras numlockx; else extras cbatticon; fi
     larger_x11
     put picom.conf .config/picom/picom.conf
@@ -208,7 +210,8 @@ needed_by_config() {
 }
 
 wayland_tools() {
-    needed xwayland swaybg grim slurp jq
+    needed xwayland
+    helpers swaybg grim slurp jq
     needed_by_config waybar mako
     extras swaylock
     put waybar/style.css .config/waybar/style.css

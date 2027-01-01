@@ -153,6 +153,8 @@ get_helix() {
 
 get_vscode() {
     app vscode vscode_repository aur:visual-studio-code-bin flatpak:com.visualstudio.code pkg:vscode
+    # Void builds it from the open source, and there it has another name
+    if ! have code && have code-oss; then mkdir -p /usr/local/bin; ln -sf "$(command -v code-oss)" /usr/local/bin/code; fi
 }
 
 # ── Chat ─────────────────────────────────────────────────────────

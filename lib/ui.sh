@@ -114,7 +114,9 @@ step() {
 }
 
 print_report() {
-    local kind name detail problems
+    local kind name detail problems absent
+    absent="$(results absent | cut -f 2 | paste -sd, - | sed 's/,/, /g')"
+    [ -z "$absent" ] || remember "$DISTRO_NAME has no package for: $absent. Everything else works without."
     header "Result"
     while IFS=$'\t' read -r kind name detail; do
         say "${GREEN}[ OK ]${NC}  $name${detail:+  ${CYAN}($detail)${NC}}"

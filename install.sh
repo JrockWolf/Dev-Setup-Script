@@ -79,6 +79,7 @@ clean_up() { [ -z "$WORK" ] || rm -rf "$WORK"; }
 download() {    # URL FILE
     if has curl; then curl -fsSL --retry 3 --connect-timeout 20 -o "$2" "$1"
     elif has wget; then wget -q -O "$2" "$1"
+    elif has xbps-fetch; then xbps-fetch -o "$2" "$1" >&2       # a fresh Void has nothing else
     else return 1
     fi
 }
@@ -138,7 +139,7 @@ install_tools() {
     if has apt-get; then
         apt-get -qq update
         DEBIAN_FRONTEND=noninteractive apt-get -y -qq install $tools ca-certificates
-    elif has dnf; then dnf -y -q install $tools
+    elif has dnf; then dnf -y -q --setopt=skip_if_unavailable=1 install $tools
     elif has microdnf; then microdnf -y install $tools
     elif has yum; then yum -y -q install $tools
     elif has pacman; then pacman -Sy --needed --noconfirm $tools

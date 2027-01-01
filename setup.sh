@@ -418,9 +418,9 @@ show_packages() {
     fi
     header "Packages"
     [ -s "$STATE/index" ] || info "There are no package lists on this computer yet, so the names are unchecked."
-    # needed KEY..., extras KEY..., by_package TITLE COMMAND KEY... and app NAME pkg:KEY
+    # needed KEY..., helpers KEY..., extras KEY..., by_package TITLE COMMAND KEY... and app NAME pkg:KEY
     declare -f "${functions[@]}" |
-        sed -nE 's/.*(needed|needed_by_config|extras|by_package [A-Za-z]+ [a-z0-9]+) ([a-z0-9 -]+).*/\2/p; s/.* pkg:([a-z0-9-]+).*/\1/p' |
+        sed -nE 's/.*(needed|needed_by_config|helpers|extras|by_package [A-Za-z]+ [a-z0-9]+) ([a-z0-9 -]+).*/\2/p; s/.* pkg:([a-z0-9-]+).*/\1/p' |
         tr ' ' '\n' | grep '^[a-z]' | sort -u | while read -r key; do
         if names="$(resolve "$key")"; then say "$(printf '  %-22s %s' "$key" "$names")"
         else say "$(printf '  %-22s %s' "$key" "${YELLOW}no package in $DISTRO_NAME${NC}")"

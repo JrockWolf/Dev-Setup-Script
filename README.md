@@ -16,6 +16,12 @@ No `curl`? This does the same:
 wget -qO- https://raw.githubusercontent.com/JrockWolf/Dev-Setup-Script/master/install.sh | sh
 ```
 
+And a fresh Void Linux, which has neither:
+
+```bash
+xbps-fetch -o install.sh https://raw.githubusercontent.com/JrockWolf/Dev-Setup-Script/master/install.sh && sh install.sh
+```
+
 Run it as your normal user. It asks for the password once (`sudo`, `doas` or `su`, whatever the system has), installs what it needs itself (even `bash`), and then
 
 1. looks at the computer: processor, memory, free disk space, graphics card, screen, battery,

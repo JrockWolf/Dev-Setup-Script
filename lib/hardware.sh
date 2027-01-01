@@ -26,13 +26,19 @@ setup_graphics() {
     done
 }
 
-# Installs the first of these packages that exists and works
-first_of() {
-    local name
-    for name; do
-        if available "$name" && pm_install "$name"; then return 0; fi
-    done
-    return 1
+# From 590 on, NVIDIA's drivers don't know the cards before the GTX 16 and
+# RTX 20 series any more. One of those would leave such a computer with a
+# black screen, so better none at all than the wrong one.
+fits_card() {    # GENERATION PACKAGE
+    local version=""
+    [ "$1" = 580 ] || return 0
+    case "$PM" in
+        dnf) version="$(dnf -q repoquery --qf '%{version}\n' "$2")" ;;
+        eopkg) version="$(eopkg --no-color info "$2" | sed -n 's/.*version: *\([0-9.]*\).*/\1/p')" ;;
+    esac
+    version="$(printf '%s\n' "$version" | sort -V | tail -n 1)"
+    echo "+ $2 is version ${version:-unknown}"
+    [ "${version%%.*}" -lt 590 ] 2>/dev/null
 }
 
 nvidia_driver() {
@@ -72,7 +78,7 @@ nvidia_driver() {
             dnf)
                 if [ "$generation" = 580 ] && available akmod-nvidia-580xx; then
                     pm_install akmod-nvidia-580xx && done_by="RPM Fusion, 580 series"
-                elif pm_install akmod-nvidia; then done_by="RPM Fusion"
+                elif fits_card "$generation" akmod-nvidia && pm_install akmod-nvidia; then done_by="RPM Fusion"
                 fi
                 ;;
             pacman)
@@ -100,15 +106,14 @@ nvidia_driver() {
                 fi
                 ;;
             xbps)
-                if [ "$generation" = 580 ] && first_of nvidia580 nvidia; then done_by="580 series"
-                elif pm_install nvidia; then done_by="void-repo-nonfree"
-                fi
+                package=nvidia
+                [ "$generation" = open ] || package=nvidia580
+                pm_install "$package" && done_by="$package from void-repo-nonfree"
                 ;;
             eopkg)
-                case "$(uname -r)" in
-                    *lts*) pm_install nvidia-glx-driver && done_by="Solus" ;;
-                    *) pm_install nvidia-glx-driver-current && done_by="Solus" ;;
-                esac
+                package=nvidia-glx-driver-current
+                case "$(uname -r)" in *lts*) package=nvidia-glx-driver ;; esac
+                fits_card "$generation" "$package" && pm_install "$package" && done_by="$package"
                 ;;
         esac
     fi
@@ -185,14 +190,17 @@ EOF
 
 # ── Bluetooth ────────────────────────────────────────────────────
 setup_bluetooth() {
-    needed bluez blueman || return
+    needed bluez || return
+    helpers blueman
     extras bluez-utils
     [ "$(init_system)" = systemd ] || service_enable dbus
     service_enable bluetooth bluetoothd || { problem Bluetooth "its service could not be enabled"; return; }
     service_start bluetooth
     service_start bluetoothd
     join_groups bluetooth lp
-    ok Bluetooth "blueman in the tray"
+    if have blueman-manager; then ok Bluetooth "blueman in the tray"
+    else ok Bluetooth "bluetoothctl in a terminal"
+    fi
 }
 
 # ── Network ──────────────────────────────────────────────────────

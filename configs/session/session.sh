@@ -142,11 +142,22 @@ swayidle_for_hyprland() {
     once swayidle -w "$@"
 }
 
-# Where there is no xss-lock: nobody gets in by opening the lid of a laptop
+# Without xss-lock: nobody gets in by opening the lid of a laptop
 sleep_watch() {
     dbus-monitor --system "type='signal',member='PrepareForSleep'" 2>/dev/null | while read -r line; do
         session_alive || exit 0
         case "$line" in *"boolean true"*) "$SELF" lock & ;; esac
+    done
+}
+
+# RHEL has no xautolock either. Then the screen locks as soon as it goes dark.
+dark_watch() {
+    while state="$(xset q 2>/dev/null)"; do
+        case "$state" in
+            *"Monitor is On"*) ;;
+            *"Monitor is "*) running i3lock || "$SELF" lock ;;
+        esac
+        sleep 5
     done
 }
 
@@ -196,6 +207,9 @@ menu() {
 }
 
 # ── Startup ──────────────────────────────────────────────────────
+# Our own loops, each only once
+watch() { find_mine -f "dev-setup/session $1-watch" || "$SELF" "$1-watch" >/dev/null 2>&1 & }
+
 # The dialog that asks for your password when an app needs admin rights.
 # Every distro keeps the program somewhere else.
 start_polkit_agent() {
@@ -264,8 +278,13 @@ start() {
                 xset s "$LOCK_AFTER" "$LOCK_AFTER"
                 once xss-lock --transfer-sleep-lock -- "$SELF" lock
             else
-                once xautolock -time $((LOCK_AFTER / 60)) -locker "$SELF lock"
-                find_mine -f 'dev-setup/session sleep-watch' || "$SELF" sleep-watch >/dev/null 2>&1 &
+                watch sleep
+                if have xautolock; then
+                    once xautolock -time $((LOCK_AFTER / 60)) -locker "$SELF lock"
+                else
+                    xset dpms "$LOCK_AFTER" "$LOCK_AFTER" "$LOCK_AFTER"
+                    watch dark
+                fi
             fi
         fi
         # [desktop]
@@ -277,7 +296,7 @@ start() {
     start_polkit_agent
     start_sound
     # [laptop]
-    find_mine -f 'dev-setup/session battery-watch' || "$SELF" battery-watch >/dev/null 2>&1 &
+    watch battery
     # [/laptop]
     return 0
 }
@@ -300,6 +319,7 @@ case "${1:-}" in
     battery)       battery ;;
     battery-watch) battery_watch ;;
     sleep-watch)   sleep_watch ;;
+    dark-watch)    dark_watch ;;
     sound)         start_sound ;;
     dwm-status)    dwm_status ;;
     *)             sed -n '2,/^# ====.*$/p' "$0" | sed -n 's/^#  \{0,1\}//p'; exit 1 ;;
