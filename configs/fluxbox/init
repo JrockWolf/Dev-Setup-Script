@@ -8,14 +8,13 @@ session.screen0.toolbar.placement:          TopCenter
 session.screen0.toolbar.autoHide:           false
 session.screen0.toolbar.maxOver:            false
 session.screen0.toolbar.tools:              prevworkspace, workspacename, nextworkspace, iconbar, clock, systemtray, prevwindow, nextwindow
-session.screen0.toolbar.clock.format:       %H:%M
-session.screen0.toolbar.iconbar.usePixmap:  true
+session.screen0.strftimeFormat:             %H:%M
+session.screen0.iconbar.usePixmap:          true
+session.screen0.toolbar.widthPercent:       100
 
-session.screen0.struts:                     28 0 0 0
-session.screen0.workspaceNames:             1,2,3,4,5,6,7,8,9,10
-session.screen0.numWorkspaces:              10
+session.screen0.workspaceNames:             1,2,3,4,5,6,7,8,9,10,
+session.screen0.workspaces:                 10
 
-session.screen0.windowStyle:               ~/.fluxbox/styles/Purple
 session.screen0.defaultDeco:               NORMAL
 session.screen0.clickRaises:               true
 session.screen0.tabFocusModel:             MouseTabFocus
@@ -24,7 +23,7 @@ session.screen0.workspacewarping:          true
 session.screen0.fullMaximization:          false
 session.screen0.focusNewWindows:           true
 session.screen0.autoRaise:                false
-session.screen0.edgeSnap:                  10
+session.screen0.edgeSnapThreshold:         10
 
 session.autoRaiseDelay:         250
 session.ignoreBorder:           false

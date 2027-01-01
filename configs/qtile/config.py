@@ -1,9 +1,12 @@
 # ================================================================
 #  Qtile Config — Black & Purple Theme
-#  Deps: qtile, rofi, alacritty, picom, feh, pactl, xdotool, maim
+#  Deps: qtile, python-psutil, rofi, alacritty, picom, feh, pactl,
+#        xdotool, maim
+#  Blocks marked [laptop] are kept or dropped by install.sh
 # ================================================================
 
 import os
+import re
 import subprocess
 from libqtile import bar, layout, widget, hook
 from libqtile.config import Click, Drag, Group, Key, Match, Screen
@@ -26,6 +29,9 @@ MUTED     = "#3a3050"
 
 # ── Modifier ─────────────────────────────────────────────────────
 mod = "mod4"
+
+# Session helper: lock screen, tray applets, wallpaper, ...
+SESSION = os.path.expanduser("~/.config/dev-setup/session")
 
 # ── Keybindings ──────────────────────────────────────────────────
 keys = [
@@ -72,6 +78,9 @@ keys = [
     # Kill
     Key([mod, "shift"], "q", lazy.window.kill()),
 
+    # Lock screen
+    Key([mod, "shift"], "x", lazy.spawn([SESSION, "lock"])),
+
     # Reload / quit
     Key([mod, "shift"], "r", lazy.reload_config()),
     Key([mod, "shift"], "e", lazy.shutdown()),
@@ -85,10 +94,12 @@ keys = [
     Key([], "XF86AudioNext",        lazy.spawn("playerctl next")),
     Key([], "XF86AudioPrev",        lazy.spawn("playerctl previous")),
 
+    # [laptop]
     # Brightness
     Key([], "XF86MonBrightnessUp",   lazy.spawn("brightnessctl set +5%")),
     Key([], "XF86MonBrightnessDown", lazy.spawn("brightnessctl set 5%-")),
 
+    # [/laptop]
     # Screenshots
     Key([], "Print", lazy.spawn(
         'bash -c "maim \\"$HOME/Pictures/$(date +%Y%m%d_%H%M%S).png\\" && notify-send \\"Screenshot saved\\""')),
@@ -147,7 +158,62 @@ def _sep():
 
 
 def _icon(ch):
-    return widget.TextBox(text=ch, foreground=PURPLE_G, padding=2)
+    return widget.TextBox(text=ch + " ", foreground=PURPLE_G, padding=2)
+
+
+def _layout_icon():
+    # Versions before 0.33 have a separate widget for this
+    if hasattr(widget, "CurrentLayoutIcon"):
+        return widget.CurrentLayoutIcon(scale=0.7)
+    return widget.CurrentLayout(mode="icon", scale=0.7)
+
+
+# Icons as \u escapes (code points from Symbols Nerd Font / Font Awesome),
+# because editors like to drop the characters themselves
+CLOCK, CPU, MEMORY, VOLUME = "\uf017", "\uf2db", "\uf0c9", "\uf028"
+# [laptop]
+BATTERY, CHARGING, PLUG = "\uf240", "\uf0e7", "\uf1e6"
+
+
+def _battery_name():
+    """The laptop's own battery. Wireless mice and headsets report one too."""
+    base = "/sys/class/power_supply"
+
+    def read(name, item):
+        try:
+            with open(os.path.join(base, name, item)) as f:
+                return f.read().strip()
+        except OSError:
+            return ""
+
+    for name in sorted(os.listdir(base)) if os.path.isdir(base) else []:
+        if read(name, "type") == "Battery" and read(name, "scope") != "Device":
+            return name
+    return None
+
+
+def _battery():
+    name = _battery_name()
+    if name is None:
+        return []
+    return [
+        widget.Battery(
+            battery           = name,
+            format            = "{char} {percent:2.0%}",
+            charge_char       = CHARGING,
+            discharge_char    = BATTERY,
+            full_char         = PLUG,
+            not_charging_char = PLUG,
+            unknown_char      = BATTERY,
+            show_short_text   = False,
+            foreground        = FG,
+            low_foreground    = URGENT,
+            low_percentage    = 0.2,
+            update_interval   = 30,
+        ),
+        _sep(),
+    ]
+# [/laptop]
 
 
 # ── Screens ───────────────────────────────────────────────────────
@@ -177,31 +243,31 @@ screens = [
                 _sep(),
                 widget.WindowName(foreground=FG_DIM, max_chars=50),
                 widget.Spacer(),
-                _icon(" "),
+                _icon(CLOCK),
                 widget.Clock(format="%H:%M", foreground=PURPLE_G, fontsize=13),
                 widget.Spacer(length=6),
                 _sep(),
-                _icon(" "), widget.CPU(format="{load_percent:2.0f}%", foreground=FG, update_interval=2),
+                _icon(CPU), widget.CPU(format="{load_percent:2.0f}%", foreground=FG, update_interval=2),
                 _sep(),
-                _icon(" "), widget.Memory(format="{MemPercent:2.0f}%", foreground=FG, update_interval=3),
+                _icon(MEMORY), widget.Memory(format="{MemPercent:2.0f}%", foreground=FG, update_interval=3),
                 _sep(),
-                _icon(" "), widget.Volume(foreground=FG),
-                _sep(),
-                widget.Battery(
-                    format         = "{char} {percent:2.0%}",
-                    charge_char    = "",
-                    discharge_char = "",
-                    full_char      = "",
-                    unknown_char   = "",
-                    foreground     = FG,
-                    low_foreground = URGENT,
-                    low_percentage = 0.2,
-                    update_interval = 30,
+                _icon(VOLUME), widget.Volume(
+                    foreground          = FG,
+                    get_volume_command  = "pactl get-sink-volume @DEFAULT_SINK@",
+                    check_mute_command  = "pactl get-sink-mute @DEFAULT_SINK@",
+                    check_mute_string   = "yes",
+                    volume_up_command   = "pactl set-sink-volume @DEFAULT_SINK@ +5%",
+                    volume_down_command = "pactl set-sink-volume @DEFAULT_SINK@ -5%",
+                    mute_command        = "pactl set-sink-mute @DEFAULT_SINK@ toggle",
+                    volume_app          = "pavucontrol",
                 ),
                 _sep(),
+                # [laptop]
+                *_battery(),
+                # [/laptop]
                 widget.Systray(background=BG_PANEL, padding=4),
                 widget.Spacer(length=4),
-                widget.CurrentLayoutIcon(scale=0.7),
+                _layout_icon(),
             ],
             28,
             background   = BG_PANEL,
@@ -215,8 +281,7 @@ screens = [
 floating_layout = layout.Floating(
     float_rules=[
         *layout.Floating.default_float_rules,
-        Match(wm_class="Pavucontrol"),
-        Match(wm_class="lxappearance"),
+        Match(wm_class=re.compile(r"(?i)(.*pavucontrol|lxappearance)$")),
         Match(title="Picture-in-Picture"),
     ],
     border_focus  = PURPLE,
@@ -240,9 +305,6 @@ wmname                     = "LG3D"
 # ── Autostart ─────────────────────────────────────────────────────
 @hook.subscribe.startup_once
 def autostart():
-    home = os.environ["HOME"]
-    subprocess.Popen([
-        "bash", "-c",
-        f"pgrep -x picom > /dev/null || picom --config {home}/.config/picom/picom.conf -b ; "
-        f"feh --bg-scale {home}/.config/qtile/wallpaper.jpg 2>/dev/null || true",
-    ])
+    # Compositor, notifications, tray applets, screen lock and wallpaper.
+    # Place a wallpaper at ~/.config/qtile/wallpaper.jpg (or .png) to use it.
+    subprocess.Popen([SESSION, "start", "qtile"])

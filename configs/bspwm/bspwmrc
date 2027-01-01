@@ -1,11 +1,19 @@
 #!/usr/bin/env bash
 # ================================================================
 #  bspwm Config — Black & Purple Theme
-#  Deps: sxhkd, picom, rofi, alacritty, polybar, feh/nitrogen
+#  Deps: sxhkd, picom, rofi, alacritty, polybar, feh
 # ================================================================
 
 # ── Monitors & desktops ───────────────────────────────────────────
-bspc monitor -d 1 2 3 4 5 6 7 8 9 10
+# Ten desktops, shared out evenly between the connected monitors
+mapfile -t monitors < <(bspc query -M --names)
+first=1
+for i in "${!monitors[@]}"; do
+    last=$(( (i + 1) * 10 / ${#monitors[@]} ))
+    # shellcheck disable=SC2046  # one argument per desktop is the point
+    bspc monitor "${monitors[$i]}" -d $(seq "$first" "$last")
+    first=$((last + 1))
+done
 
 # ── Window appearance ─────────────────────────────────────────────
 bspc config border_width         2
@@ -34,25 +42,23 @@ bspc config pointer_follows_focus false
 bspc config focus_follows_pointer true
 
 # ── Floating window rules ─────────────────────────────────────────
-bspc rule -a Pavucontrol    state=floating  rectangle=700x450+0+0
-bspc rule -a lxappearance   state=floating  rectangle=600x400+0+0
-bspc rule -a Gimp           state=floating
+# (class names changed between versions of these programs, so list them all)
+for class in Pavucontrol pavucontrol org.pulseaudio.pavucontrol; do
+    bspc rule -a "$class" state=floating center=on rectangle=700x450+0+0
+done
+for class in Lxappearance lxappearance; do
+    bspc rule -a "$class" state=floating center=on rectangle=600x400+0+0
+done
+bspc rule -a Gimp state=floating
 
 # ── Autostart ────────────────────────────────────────────────────
 
 # Key daemon
 pgrep -x sxhkd > /dev/null || sxhkd &
 
-# Compositor
-pgrep -x picom > /dev/null \
-    || picom --config "$HOME/.config/picom/picom.conf" -b &
-
-# Wallpaper
-feh --bg-scale  "$HOME/.config/bspwm/wallpaper.jpg" 2>/dev/null \
-    || feh --bg-fill "$HOME/.config/bspwm/wallpaper.jpg" 2>/dev/null || true
+# Compositor, notifications, tray applets, screen lock and wallpaper.
+# Place a wallpaper at ~/.config/bspwm/wallpaper.jpg (or .png) to use it.
+"$HOME/.config/dev-setup/session" start bspwm &
 
 # Polybar
 "$HOME/.config/polybar/launch.sh" &
-
-# Notification daemon (if available)
-pgrep -x dunst > /dev/null || dunst &

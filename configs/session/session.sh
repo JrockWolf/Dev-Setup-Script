@@ -1,0 +1,242 @@
+#!/bin/sh
+# ================================================================
+#  Session helper for the bare window managers
+#  Deployed to ~/.config/dev-setup/session. Every WM config calls it, so
+#  locking, tray applets, idle handling and wallpaper live in one place.
+#  (KDE, XFCE and Cinnamon bring their own versions of all this.)
+#
+#    session start <wm>      compositor, notifications, tray applets, ...
+#    session wallpaper <wm>  ~/.config/<wm>/wallpaper.{jpg,png}, else black
+#    session lock            lock the screen now
+#    session idle-suspend    suspend, but only when running on battery
+#    session battery         "82%", "82%+" while charging, or nothing
+#    session dwm-status      status text loop for dwm's bar
+# ================================================================
+
+# Seconds without input before the screen locks, then switches off
+# [laptop]
+LOCK_AFTER=300
+SCREEN_OFF_AFTER=600
+# [/laptop]
+# [desktop]
+LOCK_AFTER=900
+SCREEN_OFF_AFTER=1200
+# [/desktop]
+
+CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
+SELF="$CONFIG/dev-setup/session"
+
+have()    { command -v "$1" >/dev/null 2>&1; }
+running() { pgrep -x "$1" >/dev/null 2>&1; }
+
+# Start a program in the background unless it is missing or already running.
+once() {
+    have "$1" || return 0
+    running "$1" && return 0
+    "$@" >/dev/null 2>&1 &
+}
+
+on_wayland() { [ -n "${WAYLAND_DISPLAY:-}" ]; }
+
+# True while the graphical session that started us is still there.
+session_alive() {
+    if on_wayland; then
+        case "$WAYLAND_DISPLAY" in
+            /*) [ -S "$WAYLAND_DISPLAY" ] ;;
+            *)  [ -S "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/$WAYLAND_DISPLAY" ] ;;
+        esac
+    else
+        xset q >/dev/null 2>&1
+    fi
+}
+
+# ── Battery ──────────────────────────────────────────────────────
+# Mice and headsets also show up as batteries; those have scope "Device".
+battery_dir() {
+    for d in /sys/class/power_supply/*; do
+        [ "$(cat "$d/type" 2>/dev/null)" = "Battery" ] || continue
+        [ "$(cat "$d/scope" 2>/dev/null)" = "Device" ] && continue
+        [ -r "$d/capacity" ] || continue
+        echo "$d"
+        return 0
+    done
+    return 1
+}
+
+on_battery() {
+    bat="$(battery_dir)" || return 1
+    [ "$(cat "$bat/status" 2>/dev/null)" = "Discharging" ]
+}
+
+battery() {
+    bat="$(battery_dir)" || return 0
+    level="$(cat "$bat/capacity")"
+    case "$(cat "$bat/status" 2>/dev/null)" in
+        Charging) echo "${level}%+" ;;
+        *)        echo "${level}%" ;;
+    esac
+}
+
+# One notification at 15% and another at 5%; both re-arm once charging.
+battery_watch() {
+    warned=100
+    while session_alive; do
+        if on_battery; then
+            level="$(cat "$bat/capacity" 2>/dev/null || echo 100)"
+            for limit in 5 15; do
+                if [ "$level" -le "$limit" ] && [ "$warned" -gt "$limit" ]; then
+                    notify-send -u critical "Battery low" "${level}% left. Plug in the charger."
+                    warned="$limit"
+                    break
+                fi
+            done
+        else
+            warned=100
+        fi
+        sleep 60
+    done
+}
+
+# ── Lock / suspend ───────────────────────────────────────────────
+lock() {
+    if ! on_wayland; then
+        # --nofork: xss-lock needs to see when the screen is unlocked again
+        exec i3lock --nofork --color=0a0a0a
+    elif [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && have hyprlock; then
+        running hyprlock || exec hyprlock
+    else
+        running swaylock || exec swaylock -f -c 0a0a0a \
+            --indicator-radius 80 --ring-color 9b30ff --key-hl-color bf5fff \
+            --inside-color 130020 --text-color e2d9f3 --separator-color 00000000
+    fi
+}
+
+idle_suspend() {
+    on_battery || return 0
+    if [ -d /run/systemd/system ]; then systemctl suspend
+    elif have loginctl; then loginctl suspend
+    fi
+}
+
+# ── Wallpaper ────────────────────────────────────────────────────
+wallpaper() {
+    image=""
+    for f in "$CONFIG/$1/wallpaper.jpg" "$CONFIG/$1/wallpaper.png"; do
+        [ -f "$f" ] && { image="$f"; break; }
+    done
+    if [ -n "${SWAYSOCK:-}" ]; then
+        # sway runs swaybg itself and forgets this on a config reload, which
+        # is why the sway config calls us through exec_always
+        if [ -n "$image" ]; then swaymsg "output * bg \"$image\" fill" >/dev/null
+        else swaymsg "output * bg #0a0a0a solid_color" >/dev/null
+        fi
+    elif on_wayland; then
+        have swaybg || return 0
+        pkill -x swaybg 2>/dev/null
+        if [ -n "$image" ]; then swaybg -m fill -i "$image" >/dev/null 2>&1 &
+        else swaybg -c '#0a0a0a' >/dev/null 2>&1 &
+        fi
+    elif [ -n "$image" ] && have feh; then
+        feh --no-fehbg --bg-fill "$image"
+    elif have xsetroot; then
+        xsetroot -solid '#0a0a0a'
+    fi
+}
+
+# ── Startup ──────────────────────────────────────────────────────
+# The dialog that asks for your password when an app needs admin rights.
+# Every distro keeps the program somewhere else.
+start_polkit_agent() {
+    pgrep -f 'polkit-.*-authentication-agent|lxpolkit|hyprpolkitagent' >/dev/null 2>&1 && return 0
+    for agent in \
+        /usr/lib/*/polkit-mate/polkit-mate-authentication-agent-1 \
+        /usr/lib*/polkit-*/polkit-*-authentication-agent-1 \
+        /usr/lib*/mate-polkit/polkit-*-authentication-agent-1 \
+        /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1 \
+        /usr/libexec/polkit-*-authentication-agent-1 \
+        /usr/libexec/*/polkit-*-authentication-agent-1 \
+        /usr/lib*/polkit-kde-authentication-agent-1 \
+        /usr/libexec/lxpolkit /usr/bin/lxpolkit
+    do
+        [ -x "$agent" ] && { "$agent" >/dev/null 2>&1 & return 0; }
+    done
+}
+
+# systemd starts PipeWire for each user on its own. OpenRC, runit and the
+# others have no per-user services, so the session has to do it.
+start_audio() {
+    [ -d /run/systemd/system ] && return 0
+    have pipewire || return 0
+    once pipewire
+    sleep 1
+    once wireplumber
+    once pipewire-pulse
+}
+
+# xrender is the fallback for machines without working OpenGL (most VMs)
+start_picom() {
+    have picom && ! running picom || return 0
+    extra=""
+    # Blur needs the newer backends, which versions 8 and 9 hide behind a flag
+    case "$(picom --version 2>/dev/null)" in v8*|v9*) extra="--experimental-backends" ;; esac
+    for backend in "" "--backend xrender" "--backend xrender --no-vsync"; do
+        # shellcheck disable=SC2086  # these are lists of options
+        picom --config "$CONFIG/picom/picom.conf" $extra $backend -b >/dev/null 2>&1 && return 0
+    done
+}
+
+start() {
+    wm="$1"
+    if on_wayland; then
+        # Lets portals (screen sharing, file pickers) find this session
+        if have dbus-update-activation-environment; then
+            systemd=""
+            [ -d /run/systemd/system ] && systemd="--systemd"
+            # shellcheck disable=SC2086  # an empty $systemd must vanish
+            dbus-update-activation-environment $systemd \
+                WAYLAND_DISPLAY XDG_CURRENT_DESKTOP 2>/dev/null
+        fi
+        once mako
+        once nm-applet --indicator
+    else
+        start_picom
+        [ "$wm" = awesome ] || once dunst  # awesome shows notifications itself
+        once nm-applet
+        if have xss-lock && have i3lock; then
+            xset s "$LOCK_AFTER" "$LOCK_AFTER"
+            xset dpms "$SCREEN_OFF_AFTER" "$SCREEN_OFF_AFTER" "$SCREEN_OFF_AFTER" 2>/dev/null
+            once xss-lock --transfer-sleep-lock -- "$SELF" lock
+        fi
+        # [desktop]
+        have numlockx && numlockx on
+        # [/desktop]
+    fi
+    [ -n "${SWAYSOCK:-}" ] || wallpaper "$wm"
+    once blueman-applet
+    start_polkit_agent
+    start_audio
+    # [laptop]
+    pgrep -f 'dev-setup/session battery-watch' >/dev/null 2>&1 || "$SELF" battery-watch >/dev/null 2>&1 &
+    # [/laptop]
+    return 0
+}
+
+dwm_status() {
+    while :; do
+        text="$(date '+%a %Y-%m-%d  %H:%M')"
+        charge="$(battery)"
+        xsetroot -name " ${charge:+BAT $charge  |  }$text " 2>/dev/null || exit 0
+        sleep 20
+    done
+}
+
+case "${1:-}" in
+    start)         start "${2:-wm}" ;;
+    wallpaper)     wallpaper "${2:-wm}" ;;
+    lock)          lock ;;
+    idle-suspend)  idle_suspend ;;
+    battery)       battery ;;
+    battery-watch) battery_watch ;;
+    dwm-status)    dwm_status ;;
+    *)             sed -n '2,/^# ====.*$/p' "$0" | sed -n 's/^#  \{0,1\}//p'; exit 1 ;;
+esac

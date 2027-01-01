@@ -1,6 +1,7 @@
 # ================================================================
 #  sxhkd Config — keybindings for bspwm
 #  Modifier: Super (Mod4)
+#  Blocks marked [laptop] are kept or dropped by install.sh
 # ================================================================
 
 # ── Applications ──────────────────────────────────────────────────
@@ -22,6 +23,10 @@ super + e
     thunar
 
 # ── bspwm controls ────────────────────────────────────────────────
+
+# Lock screen
+super + shift + x
+    ~/.config/dev-setup/session lock
 
 # Close and kill
 super + shift + q
@@ -86,7 +91,7 @@ super + shift + {Left,Down,Up,Right}
 
 # Focus parent / first-child / second-child
 super + {a,s}
-    bspc node --focus {parent,first}
+    bspc node --focus @{parent,first}
 
 # Circulate leaves
 super + {comma,period}
@@ -113,7 +118,7 @@ super + alt + shift + {h,j,k,l}
 
 # ── Move (floating windows) ───────────────────────────────────────
 
-super + ctrl + {h,j,k,l}
+super + ctrl + {Left,Down,Up,Right}
     bspc node --move {-20 0,0 20,0 -20,20 0}
 
 # ── Workspaces ───────────────────────────────────────────────────
@@ -147,6 +152,7 @@ XF86AudioNext
 XF86AudioPrev
     playerctl previous
 
+# [laptop]
 # ── Brightness ───────────────────────────────────────────────────
 
 XF86MonBrightnessUp
@@ -154,6 +160,7 @@ XF86MonBrightnessUp
 XF86MonBrightnessDown
     brightnessctl set 5%-
 
+# [/laptop]
 # ── Screenshots ──────────────────────────────────────────────────
 
 Print

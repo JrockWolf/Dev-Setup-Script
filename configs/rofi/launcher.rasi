@@ -4,6 +4,10 @@
    Usage: rofi -show drun -theme ~/.config/rofi/launcher.rasi
 ================================================================ */
 
+configuration {
+    show-icons: true;
+}
+
 * {
     background-color: #0a0a0a;
     text-color:       #e2d9f3;

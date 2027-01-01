@@ -1,6 +1,10 @@
 // ================================================================
-//  Waybar Config — Black & Purple Theme (Sway / Wayland)
-//  Deps: waybar, Font Awesome 6, Noto Color Emoji
+//  Waybar Config — Black & Purple Theme (Sway and Hyprland)
+//  Deps: waybar, Symbols Nerd Font (icons)
+//  Blocks marked [laptop] / [desktop] / [sway] / [hyprland] are kept or
+//  dropped by install.sh; [old-waybar] is for versions before 0.9.10.
+//  Icons are written as \u escapes on purpose: pasted icon characters
+//  tend to get lost along the way.
 // ================================================================
 {
     "layer": "top",
@@ -9,11 +13,22 @@
     "spacing": 4,
     "fixed-center": true,
 
+    // [sway]
     "modules-left":   ["sway/workspaces", "sway/mode", "sway/window"],
+    // [/sway]
+    // [hyprland]
+    "modules-left":   ["hyprland/workspaces", "hyprland/submap", "hyprland/window"],
+    // [/hyprland]
     "modules-center": ["clock"],
-    "modules-right":  ["cpu", "memory", "pulseaudio", "network", "battery", "tray"],
+    // [laptop]
+    "modules-right":  ["cpu", "memory", "backlight", "pulseaudio", "network", "battery", "tray"],
+    // [/laptop]
+    // [desktop]
+    "modules-right":  ["cpu", "memory", "pulseaudio", "network", "tray"],
+    // [/desktop]
 
     // ── Workspaces ──────────────────────────────────────────────
+    // [sway]
     "sway/workspaces": {
         "disable-scroll": false,
         "all-outputs": true,
@@ -22,61 +37,100 @@
             "1": [], "2": [], "3": [], "4": [], "5": []
         }
     },
+    // [/sway]
+    // [hyprland]
+    "hyprland/workspaces": {
+        "format": "{name}",
+        "persistent-workspaces": { "*": 5 }
+    },
+    // [/hyprland]
 
     // ── Mode indicator (resize / etc.) ───────────────────────────
+    // [sway]
     "sway/mode": {
         "format": "<span style='italic'>{}</span>"
     },
+    // [/sway]
+    // [hyprland]
+    "hyprland/submap": {
+        "format": "<span style='italic'>{}</span>"
+    },
+    // [/hyprland]
 
     // ── Focused window title ─────────────────────────────────────
+    // [sway]
     "sway/window": {
         "max-length": 50,
         "tooltip": false
     },
+    // [/sway]
+    // [hyprland]
+    "hyprland/window": {
+        "max-length": 50,
+        "separate-outputs": true
+    },
+    // [/hyprland]
 
     // ── Clock ────────────────────────────────────────────────────
     "clock": {
         "interval": 1,
-        "format": " {:%H:%M}",
-        "format-alt": "{:%a %Y-%m-%d  %H:%M:%S}",
-        "tooltip-format": "<big>{:%B %Y}</big>\n<tt><small>{calendar}</small></tt>"
+        // [new-waybar]
+        "tooltip-format": "<big>{:%B %Y}</big>\n<tt><small>{calendar}</small></tt>",
+        // [/new-waybar]
+        "format": "\uf017 {:%H:%M}",
+        "format-alt": "{:%a %Y-%m-%d  %H:%M:%S}"
     },
 
     // ── CPU ──────────────────────────────────────────────────────
     "cpu": {
-        "format": " {usage:2}%",
+        "format": "\uf2db {usage:2}%",
         "interval": 2,
         "tooltip": false
     },
 
     // ── Memory ───────────────────────────────────────────────────
     "memory": {
-        "format": " {:2}%",
+        "format": "\uf0c9 {:2}%",
         "interval": 3,
         "tooltip-format": "{used:0.1f}G / {total:0.1f}G"
     },
 
+    // [laptop]
+    // ── Screen brightness (scroll to change) ─────────────────────
+    "backlight": {
+        "format": "\uf185 {percent}%",
+        "on-scroll-up": "brightnessctl set +5%",
+        "on-scroll-down": "brightnessctl set 5%-",
+        "tooltip": false
+    },
+
+    // [/laptop]
     // ── Volume (PulseAudio / PipeWire) ───────────────────────────
     "pulseaudio": {
         "format": "{icon} {volume}%",
-        "format-muted": " muted",
+        "format-muted": "\uf026 muted",
         "format-icons": {
-            "default": ["", "", ""]
+            "default": ["\uf026", "\uf027", "\uf028"]
         },
         "on-click": "pavucontrol",
         "scroll-step": 5
     },
 
-    // ── Network ──────────────────────────────────────────────────
+    // ── Network — follows whichever connection is in use ─────────
     "network": {
-        "interface": "wl*",
-        "format-wifi": " {essid}",
-        "format-ethernet": " {ipaddr}",
-        "format-disconnected": " off",
+        "format-wifi": "\uf1eb {essid}",
+        "format-ethernet": "\uf0e8 {ipaddr}",
+        "format-disconnected": "\uf127 off",
+        // [new-waybar]
         "tooltip-format": "{ifname}: {ipaddr}/{cidr}\n{bandwidthUpBytes} up  {bandwidthDownBytes} down",
+        // [/new-waybar]
+        // [old-waybar]
+        "tooltip-format": "{ifname}: {ipaddr}/{cidr}\n{bandwidthUpOctets} up  {bandwidthDownOctets} down",
+        // [/old-waybar]
         "interval": 5
     },
 
+    // [laptop]
     // ── Battery ──────────────────────────────────────────────────
     "battery": {
         "states": {
@@ -84,13 +138,15 @@
             "critical": 15
         },
         "format": "{icon} {capacity}%",
-        "format-charging": " {capacity}%",
-        "format-full": " Full",
-        "format-icons": ["", "", "", "", ""],
+        "format-charging": "\uf0e7 {capacity}%",
+        "format-plugged": "\uf1e6 {capacity}%",
+        "format-full": "\uf240 Full",
+        "format-icons": ["\uf244", "\uf243", "\uf242", "\uf241", "\uf240"],
         "interval": 30,
         "tooltip-format": "{timeTo}"
     },
 
+    // [/laptop]
     // ── System tray ──────────────────────────────────────────────
     "tray": {
         "icon-size": 16,

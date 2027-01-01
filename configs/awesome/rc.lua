@@ -1,6 +1,7 @@
 -- ================================================================
 --  AwesomeWM Config — Black & Purple Theme
 --  Deps: awesome 4.x, rofi, alacritty, picom, feh, pactl
+--  Blocks marked [laptop] are kept or dropped by install.sh
 -- ================================================================
 
 local awful     = require("awful")
@@ -79,6 +80,17 @@ beautiful.useless_gap          = 8
 -- ── Variables ─────────────────────────────────────────────────────
 local modkey   = "Mod4"
 local terminal = "alacritty"
+local session  = os.getenv("HOME") .. "/.config/dev-setup/session"
+
+-- Icons as UTF-8 bytes (code points from Symbols Nerd Font / Font Awesome),
+-- because editors like to drop the characters themselves
+local icon = {
+    clock    = "\239\128\151",  -- F017
+    -- [laptop]
+    battery  = "\239\137\128",  -- F240
+    charging = "\239\131\167",  -- F0E7
+    -- [/laptop]
+}
 
 -- ── Layouts ───────────────────────────────────────────────────────
 awful.layout.layouts = {
@@ -129,9 +141,21 @@ local function make_bar(s)
 
     -- Clock with purple icon
     local clock = wibox.widget.textclock(
-        "<span color='" .. c.purple_g .. "'> </span>"
+        "<span color='" .. c.purple_g .. "'>" .. icon.clock .. " </span>"
         .. "<span color='" .. c.purple_g .. "'>%H:%M</span>", 1)
 
+    -- [laptop]
+    -- Battery: "82%", or "82%+" while charging
+    local battery = awful.widget.watch(session .. " battery", 30, function(w, out)
+        local level, plus = out:match("(%d+)%%(%+?)")
+        if not level then return w:set_text("") end
+        local low = tonumber(level) <= 15 and plus == ""
+        w:set_markup(string.format("<span color='%s'>%s </span>%s%%  ",
+            low and c.urgent or c.purple_g,
+            plus == "+" and icon.charging or icon.battery, level))
+    end)
+
+    -- [/laptop]
     -- Layout indicator
     s.layoutbox = awful.widget.layoutbox(s)
     s.layoutbox:buttons(gears.table.join(
@@ -159,6 +183,7 @@ local function make_bar(s)
 
     s.wibar:setup {
         layout = wibox.layout.align.horizontal,
+        expand = "none",  -- keeps the clock in the middle
         -- Left: tags + separator
         { layout = wibox.layout.fixed.horizontal,
           s.taglist,
@@ -170,6 +195,9 @@ local function make_bar(s)
         },
         -- Right: systray + layout indicator
         { layout = wibox.layout.fixed.horizontal,
+          -- [laptop]
+          battery,
+          -- [/laptop]
           sep(),
           wibox.widget.systray(),
           wibox.widget.base.make_widget(), -- 4px spacer
@@ -212,13 +240,16 @@ local globalkeys = gears.table.join(
         awful.spawn("rofi -show window -theme " .. os.getenv("HOME") .. "/.config/rofi/launcher.rasi")
     end),
 
-    -- Layout cycle
-    awful.key({ modkey }, "space",         function() awful.layout.inc( 1) end),
-    awful.key({ modkey, "Shift" }, "space",function() awful.layout.inc(-1) end),
+    -- Layout cycle (Shift+space toggles floating, like in the other WMs)
+    awful.key({ modkey }, "space",            function() awful.layout.inc( 1) end),
+    awful.key({ modkey, "Control" }, "space", function() awful.layout.inc(-1) end),
 
     -- Master ratio
     awful.key({ modkey, "Control" }, "h", function() awful.tag.incmwfact(-0.05) end),
     awful.key({ modkey, "Control" }, "l", function() awful.tag.incmwfact( 0.05) end),
+
+    -- Lock screen
+    awful.key({ modkey, "Shift" }, "x", function() awful.spawn(session .. " lock") end),
 
     -- Reload / quit
     awful.key({ modkey, "Shift" }, "r", awesome.restart),
@@ -228,14 +259,17 @@ local globalkeys = gears.table.join(
     awful.key({}, "XF86AudioRaiseVolume", function() awful.spawn("pactl set-sink-volume @DEFAULT_SINK@ +5%") end),
     awful.key({}, "XF86AudioLowerVolume", function() awful.spawn("pactl set-sink-volume @DEFAULT_SINK@ -5%") end),
     awful.key({}, "XF86AudioMute",        function() awful.spawn("pactl set-sink-mute @DEFAULT_SINK@ toggle") end),
+    awful.key({}, "XF86AudioMicMute",     function() awful.spawn("pactl set-source-mute @DEFAULT_SOURCE@ toggle") end),
     awful.key({}, "XF86AudioPlay",        function() awful.spawn("playerctl play-pause") end),
     awful.key({}, "XF86AudioNext",        function() awful.spawn("playerctl next") end),
     awful.key({}, "XF86AudioPrev",        function() awful.spawn("playerctl previous") end),
 
+    -- [laptop]
     -- Brightness
     awful.key({}, "XF86MonBrightnessUp",   function() awful.spawn("brightnessctl set +5%") end),
     awful.key({}, "XF86MonBrightnessDown", function() awful.spawn("brightnessctl set 5%-") end),
 
+    -- [/laptop]
     -- Screenshots
     awful.key({}, "Print", function()
         awful.spawn.with_shell('maim "$HOME/Pictures/$(date +%Y%m%d_%H%M%S).png" && notify-send "Screenshot saved"')
@@ -308,11 +342,11 @@ awful.rules.rules = {
     },
     { rule_any = { role = { "pop-up", "task_dialog" } },
       properties = { floating = true } },
-    { rule = { class = "Pavucontrol"  },
+    { rule = { class = "[Pp]avucontrol"  },
       properties = { floating = true, width = 700, height = 450 } },
-    { rule = { class = "lxappearance" },
+    { rule = { class = "[Ll]xappearance" },
       properties = { floating = true, width = 600, height = 400 } },
-    { rule = { title = "Picture-in-Picture" },
+    { rule = { name = "Picture-in-Picture" },
       properties = { floating = true, sticky = true } },
 }
 
@@ -328,11 +362,6 @@ client.connect_signal("focus",   function(w) w.border_color = beautiful.border_f
 client.connect_signal("unfocus", function(w) w.border_color = beautiful.border_normal end)
 
 -- ── Autostart ─────────────────────────────────────────────────────
-local function run_once(cmd)
-    local find = string.format("pgrep -u $USER -x '%s' > /dev/null || (%s &)", cmd:match("%S+"), cmd)
-    awful.spawn.with_shell(find)
-end
-
-run_once("picom --config " .. os.getenv("HOME") .. "/.config/picom/picom.conf -b")
-awful.spawn.with_shell(
-    "feh --bg-scale " .. os.getenv("HOME") .. "/.config/awesome/wallpaper.jpg 2>/dev/null || true")
+-- Compositor, tray applets, screen lock and wallpaper. Place a wallpaper
+-- at ~/.config/awesome/wallpaper.jpg (or .png) to use it.
+awful.spawn(session .. " start awesome")
