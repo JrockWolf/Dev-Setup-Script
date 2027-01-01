@@ -35,7 +35,8 @@ options it asks less:
                         suspend when idle on battery
       desktop           full performance, never sleeps by itself, NumLock on
   --wm NAME,...         i3 sway hyprland bspwm awesome qtile fluxbox dwm
-                        kde xfce cinnamon, or none (default: i3)
+                        kde xfce cinnamon, or none (default: i3, or kde where
+                        the distro has dropped X11)
   --apps NAME,...       only these apps and tools, or all, or none
                         (default: whatever suits memory, disk and processor)
       browsers          firefox brave librewolf

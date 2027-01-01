@@ -66,14 +66,14 @@ rofi
 picom
 feh
 nitrogen
-dunst
+dunst                dnf=dunst|xfce4-notifyd
 maim
 xdotool
 i3lock
-xss-lock
+xss-lock             apk=xss-lock|xautolock
 numlockx
 cbatticon
-thunar               dnf=Thunar|thunar
+thunar               dnf=Thunar|thunar xbps=Thunar|thunar
 pavucontrol
 lxappearance
 brightnessctl
@@ -81,7 +81,7 @@ playerctl
 notify-send          libnotify apt=libnotify-bin zypper=libnotify-tools
 pactl                pulseaudio-utils pacman=libpulse emerge=media-libs/libpulse eopkg=pulseaudio-utils|pulseaudio
 xwayland             dnf=xorg-x11-server-Xwayland|x11-server-xwayland|xwayland pacman=xorg-xwayland xbps=xorg-server-xwayland eopkg=xwayland|xorg-xwayland
-waybar
+waybar               xbps=Waybar|waybar
 swaybg
 swaylock
 swayidle
@@ -160,7 +160,7 @@ firefox              apt=firefox-esr|firefox zypper=MozillaFirefox emerge=www-cl
 librewolf
 discord              apt=-
 telegram-desktop     emerge=net-im/telegram-desktop-bin|net-im/telegram-desktop
-obs-studio
+obs-studio           xbps=obs
 vlc
 obsidian
 spotify              - pacman=spotify-launcher emerge=media-sound/spotify
@@ -183,7 +183,7 @@ nodejs               nodejs,npm dnf=nodejs,npm|nodejs,nodejs-npm|nodejs zypper=n
 rust                 rustup apt=rustup|cargo dnf=rustup|cargo emerge=dev-lang/rust-bin|dev-lang/rust
 go                   apt=golang-go dnf=golang emerge=dev-lang/go eopkg=golang
 java                 apt=openjdk-21-jdk|default-jdk dnf=java-21-openjdk-devel|java-latest-openjdk-devel pacman=jdk21-openjdk zypper=java-21-openjdk-devel xbps=openjdk21 apk=openjdk21 emerge=dev-java/openjdk-bin:21 eopkg=openjdk-21
-psql                 postgresql-client dnf=postgresql|postgresql15 pacman=postgresql-libs zypper=postgresql emerge=dev-db/postgresql eopkg=postgresql
+psql                 postgresql-client dnf=postgresql|postgresql15 pacman=postgresql-libs zypper=postgresql apk=postgresql19-client|postgresql18-client|postgresql17-client|postgresql16-client emerge=dev-db/postgresql eopkg=postgresql
 httpie               dnf=httpie|python3-httpie zypper=httpie|python313-httpie emerge=net-misc/httpie|dev-python/httpie
 docker               apt=docker.io dnf=moby-engine|docker emerge=app-containers/docker,app-containers/docker-cli
 docker-compose       apt=docker-compose-v2|docker-compose apk=docker-cli-compose|docker-compose emerge=app-containers/docker-compose

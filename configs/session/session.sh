@@ -129,6 +129,14 @@ lock() {
     fi
 }
 
+# Where there is no xss-lock: nobody gets in by opening the lid of a laptop
+sleep_watch() {
+    dbus-monitor --system "type='signal',member='PrepareForSleep'" 2>/dev/null | while read -r line; do
+        session_alive || exit 0
+        case "$line" in *"boolean true"*) "$SELF" lock & ;; esac
+    done
+}
+
 idle_suspend() {
     on_battery || return 0
     if [ -d /run/systemd/system ]; then systemctl suspend
@@ -163,6 +171,8 @@ wallpaper() {
 
 # ── Launcher ─────────────────────────────────────────────────────
 menu() {
+    # RHEL has no rofi
+    have rofi || exec dmenu_run -nb '#0a0a0a' -nf '#e2d9f3' -sb '#4b0082' -sf '#e2d9f3'
     set -- -show "$1" -theme "$CONFIG/rofi/launcher.rasi"
     # rofi ignores the setting that makes other X11 programs larger
     dpi=""
@@ -234,10 +244,15 @@ start() {
         start_picom
         [ "$wm" = awesome ] || once dunst  # awesome shows notifications itself
         once nm-applet
-        if have xss-lock && have i3lock; then
-            xset s "$LOCK_AFTER" "$LOCK_AFTER"
+        if have i3lock; then
             xset dpms "$SCREEN_OFF_AFTER" "$SCREEN_OFF_AFTER" "$SCREEN_OFF_AFTER" 2>/dev/null
-            once xss-lock --transfer-sleep-lock -- "$SELF" lock
+            if have xss-lock; then
+                xset s "$LOCK_AFTER" "$LOCK_AFTER"
+                once xss-lock --transfer-sleep-lock -- "$SELF" lock
+            else
+                once xautolock -time $((LOCK_AFTER / 60)) -locker "$SELF lock"
+                find_mine -f 'dev-setup/session sleep-watch' || "$SELF" sleep-watch >/dev/null 2>&1 &
+            fi
         fi
         # [desktop]
         have numlockx && numlockx on
@@ -270,6 +285,7 @@ case "${1:-}" in
     idle-suspend)  idle_suspend ;;
     battery)       battery ;;
     battery-watch) battery_watch ;;
+    sleep-watch)   sleep_watch ;;
     sound)         start_sound ;;
     dwm-status)    dwm_status ;;
     *)             sed -n '2,/^# ====.*$/p' "$0" | sed -n 's/^#  \{0,1\}//p'; exit 1 ;;

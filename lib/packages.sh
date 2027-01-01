@@ -168,7 +168,7 @@ build_index() {
     case "$PM" in
         apt) apt-cache dumpavail | sed -n 's/^Package: //p' ;;
         dnf) "${dnf[@]}" repoquery --qf '%{name}\n' ;;
-        pacman) pacman -Slq ;;
+        pacman) pacman -Slq; pacman -Sg ;;      # XFCE is a group there, not a package
         zypper)     # lists what is installed as well, with "@System" as its source
             zypper --non-interactive --no-refresh packages |
                 awk -F'|' '/^-+\+/ { table = 1; next } table && $2 !~ /@System/ { gsub(/ /, "", $3); print $3 }'
@@ -184,10 +184,28 @@ build_index() {
     esac 2>/dev/null | grep . | sort -u >"$STATE/index"
 }
 
+# What is on this computer already may be too little to tell what there is:
+# nothing at all on a new system, and on RHEL hardly anything before EPEL
+first_index() {
+    [ "$PACKAGES" = yes ] || return 0
+    if needs_epel; then
+        installed epel-release || installed "oracle-epel-release-el${DISTRO_VERSION%%.*}" || : >"$STATE/index"
+        return
+    fi
+    if [ -s "$STATE/index" ] || [ "$DRY_RUN" = yes ]; then return; fi
+    case "$PM" in
+        apt | dnf | zypper | xbps | apk | eopkg)
+            info "Getting the package lists, to see what $DISTRO_NAME has."
+            if refresh_lists >/dev/null 2>&1; then build_index; fi
+            ;;
+    esac
+}
+
 available() {
     [ -s "$STATE/index" ] || return 0       # no list to look at, so just try
     case "$PM:$1" in
-        dnf:@*) dnf -q group info "${1#@}" >/dev/null 2>&1 ;;
+        # Reports success for groups that don't exist, too
+        dnf:@*) LC_ALL=C dnf -q group info "${1#@}" 2>/dev/null | grep -qE '^ *(Group|Id) *:' ;;
         *:*"("*) return 0 ;;                # pkgconfig(...) works on all RPM distros
         emerge:*/*) grep -qxF -- "${1%%:*}" "$STATE/index" ;;
         emerge:*) [ "$(grep -cE "^[^/]+/$1\$" "$STATE/index")" -eq 1 ] ;;
@@ -356,6 +374,11 @@ EOF
 }
 
 # RHEL and its rebuilds ship few desktop packages; EPEL and CRB have the rest
+needs_epel() {
+    [ "$PM" = dnf ] || return 1
+    case "$DISTRO" in fedora | mageia | openmandriva | amzn) return 1 ;; esac
+}
+
 enable_epel() {
     local major="${DISTRO_VERSION%%.*}"
     dnf install -y dnf-plugins-core
@@ -400,11 +423,8 @@ enable_archives() {
             apt_server
             ;;
         dnf)
-            case "$DISTRO" in
-                fedora) enable_rpmfusion ;;
-                mageia | openmandriva | amzn) ;;
-                *) enable_epel; enable_rpmfusion ;;
-            esac
+            if needs_epel; then enable_epel; fi
+            if [ "$DISTRO" = fedora ] || needs_epel; then enable_rpmfusion; fi
             ;;
         apk)
             # "community" is switched off on a default install

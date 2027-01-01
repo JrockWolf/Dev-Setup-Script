@@ -178,6 +178,7 @@ wm_exists() {
     ! wm_installed "$1" || return 0
     if [ "$PM" = nix ]; then [ "$1" != dwm ]; return; fi
     [ "$PACKAGES" = yes ] || return 1
+    ! is_in "$1" "${X11_WMS[@]}" || x11_possible || return 1
     case "$1" in
         qtile | dwm) return 0 ;;        # from PyPI, from source
         hyprland) offered hyprland || [ -n "$(hyprland_copr)" ] ;;
@@ -186,7 +187,9 @@ wm_exists() {
 }
 
 wm_missing() {
-    if [ "$PACKAGES" = yes ]; then echo "$DISTRO_NAME has no package for it"
+    if [ "$PACKAGES" = yes ] && is_in "$1" "${X11_WMS[@]}" && ! x11_possible; then
+        echo "it needs X11, which $DISTRO_NAME no longer has"
+    elif [ "$PACKAGES" = yes ]; then echo "$DISTRO_NAME has no package for it"
     elif [ "$PM" = nix ]; then echo "not available through this script on NixOS"
     else echo "it has to be installed first, see above"
     fi
@@ -208,8 +211,10 @@ choose_wms() {
     [ "$WM_CHOSEN" = no ] && wants wm || return 0
     if [ -n "$LAST_WMS" ]; then
         for name in $LAST_WMS; do if is_in "$name" "${WM_ALL[@]}"; then WMS+=("$name"); fi; done
-    elif [ "$CONTAINER$WSL" = nono ] && wm_exists i3; then
-        WMS=(i3)        # light, works everywhere, easy to leave
+    elif [ "$CONTAINER$WSL" = nono ]; then
+        if wm_exists i3; then WMS=(i3)          # light, works everywhere, easy to leave
+        elif [ "$PACKAGES" = yes ] && ! x11_possible && wm_exists kde; then WMS=(kde)
+        fi
     fi
     [ "$ASSUME_YES" = yes ] || ask_wms
 }
@@ -375,7 +380,7 @@ show_plan() {
         warn "copr.fedorainfracloud.org/coprs/$(hyprland_copr), which Fedora doesn't check."
     fi
     for name in "${WMS[@]}"; do
-        if ! wm_exists "$name"; then warn "$(wm_title "$name") will be left out: $(wm_missing)."
+        if ! wm_exists "$name"; then warn "$(wm_title "$name") will be left out: $(wm_missing "$name")."
         elif [ -n "$(wm_doubt "$name")" ]; then warn "$(wm_title "$name") will be $(wm_doubt "$name")."
         fi
     done
@@ -448,10 +453,15 @@ basics() {
 # once, instead of letting every step around it fail
 drop_missing_wms() {
     local wm
-    local -a found=()
+    local -a found=() others=()
     for wm in "${WMS[@]}"; do
-        if wm_exists "$wm"; then found+=("$wm"); else problem "$(wm_title "$wm")" "$(wm_missing)"; fi
+        if wm_exists "$wm"; then found+=("$wm"); else problem "$(wm_title "$wm")" "$(wm_missing "$wm")"; fi
     done
+    if [ "${#WMS[@]}" -gt 0 ] && [ "${#found[@]}" -eq 0 ]; then
+        for wm in "${WM_ALL[@]}"; do if wm_exists "$wm"; then others+=("$wm"); fi; done
+        [ "${#others[@]}" -eq 0 ] ||
+            remember "$DISTRO_NAME does have: $(comma_list "${others[@]}"). Run this again with --wm and one of these."
+    fi
     WMS=("${found[@]}")
 }
 
@@ -539,6 +549,7 @@ main() {
     load_choices
     decide_parts
     build_index cached
+    first_index
 
     choose_machine
     choose_wms

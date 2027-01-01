@@ -47,8 +47,17 @@ wants_any() {
     for wm; do if wants_wm "$wm"; then return 0; fi; done
     return 1
 }
-wants_x11_wm() { wants_any i3 bspwm awesome qtile fluxbox dwm; }
+X11_WMS=(i3 bspwm awesome qtile fluxbox dwm)
+wants_x11_wm() { wants_any "${X11_WMS[@]}"; }
 wants_wayland_wm() { wants_any sway hyprland; }
+
+# RHEL 10 and its relatives have dropped the X11 server
+have_xorg() { have Xorg || [ -x /usr/libexec/Xorg ] || [ -x /usr/lib/xorg/Xorg ]; }
+x11_possible() {
+    ! have_xorg || return 0
+    if needs_epel && [ "${DISTRO_VERSION%%.*}" -ge 10 ] 2>/dev/null; then return 1; fi
+    offered xserver
+}
 
 # ── Versions ─────────────────────────────────────────────────────
 first_version() { grep -oE '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -n 1; }
@@ -158,8 +167,14 @@ seat_services() {
 
 # What every window manager here needs, whatever the display server
 shared_tools() {
-    needed dbus polkit polkit-agent rofi pavucontrol playerctl notify-send pactl portal portal-gtk
-    extras lxappearance xdg-user-dirs
+    needed dbus polkit polkit-agent pavucontrol playerctl notify-send pactl portal portal-gtk
+    extras rofi lxappearance xdg-user-dirs
+    if ! have rofi; then
+        extras dmenu
+        if have dmenu_run; then remember "$DISTRO_NAME has no rofi, so dmenu is the app launcher."
+        else problem "App launcher" "$DISTRO_NAME has neither rofi nor dmenu, so its key does nothing"
+        fi
+    fi
     if [ "$MACHINE" = laptop ]; then needed brightnessctl; else extras brightnessctl; fi
     icon_font
     terminal_app
@@ -169,12 +184,7 @@ shared_tools() {
 }
 
 x11_tools() {
-    if ! needed xserver xinit x11-libinput; then
-        have Xorg || [ -x /usr/libexec/Xorg ] || [ -x /usr/lib/xorg/Xorg ] || {
-            remember "$DISTRO_NAME has no X11 server any more. Use --wm sway or --wm kde there."
-            return
-        }
-    fi
+    if ! needed xserver xinit x11-libinput; then have_xorg || return; fi
     needed xrandr xset xsetroot setxkbmap picom feh dunst maim xdotool i3lock xss-lock
     extras xprop nitrogen xterm
     if [ "$MACHINE" = desktop ]; then extras numlockx; else extras cbatticon; fi

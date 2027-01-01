@@ -190,7 +190,8 @@ get_java() {
                 fetch "https://get.sdkman.io?ci=true&rcupdate=false" "$STATE/sdkman.sh" &&
                     as_user bash <"$STATE/sdkman.sh"
             fi
-            version="$(with_sdkman 'sdk list java' | grep -oE '\b21(\.[0-9]+)+-tem\b' | sort -V | tail -n 1)"
+            # The name is in the last column: 21.0.5-tem, or 21.0.13.1+2-tem
+            version="$(with_sdkman 'sdk list java' | awk '$NF ~ /^21\.[0-9.+]+-tem$/ { print $NF }' | sort -V | tail -n 1)"
             if [ -d "$USER_HOME/.sdkman/candidates/java/current" ] ||
                 { [ -n "$version" ] && twice with_sdkman "sdk install java $version"; }; then
                 ok Java "$(with_sdkman 'basename "$(readlink -f "$JAVA_HOME")"'), managed by SDKMAN"

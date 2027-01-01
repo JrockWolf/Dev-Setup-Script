@@ -202,7 +202,7 @@ get_obs() { app obs pkg:obs-studio flatpak:com.obsproject.Studio; }
 get_vlc() { app vlc pkg:vlc flatpak:org.videolan.VLC; }
 get_spotify() { app spotify flatpak:com.spotify.Client pkg:spotify; }
 get_dopamine() {
-    app dopamine dopamine_release aur:dopamine-bin dopamine_appimage flatpak:io.github.digimezzo.dopamine
+    app dopamine dopamine_release aur:dopamine-bin dopamine_appimage
 }
 
 # ── Notes ────────────────────────────────────────────────────────
