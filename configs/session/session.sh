@@ -256,7 +256,9 @@ notifications() {
     desktop="$(printf '%s' "${XDG_CURRENT_DESKTOP:-}" | tr ':' ' ' | tr '[:upper:]' '[:lower:]')"
     running awesome && desktop=awesome
     case " $desktop " in
-        "  " | *" i3 "* | *" sway "* | *" hyprland "* | *" bspwm "* | *" qtile "* | *" fluxbox "* | *" dwm "*) ;;
+        "  " | *" i3 "* | *" sway "* | *" hyprland "* | *" bspwm "* | *" qtile "* | *" fluxbox "* | *" dwm "*)
+            if on_wayland && session_alive && have mako; then exec mako; fi
+            ;;
         *)
             command="$(notifier_of_desktop)"
             [ -z "$command" ] || exec sh -c "exec $command"
@@ -268,7 +270,6 @@ notifications() {
             done
             ;;
     esac
-    if on_wayland && session_alive && have mako; then exec mako; fi
     exec dunst
 }
 

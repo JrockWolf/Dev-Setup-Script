@@ -507,6 +507,7 @@ login_screen() {
         enable_login_screen "$name" ||
             { problem "Login screen" "$name was installed but could not be enabled"; return; }
         if [ "$(init_system)" = systemd ]; then systemctl set-default graphical.target; fi
+        if [ "$name" = sddm ]; then sddm_settings; fi
         preselect_session "$name"
         ok "Login screen" "$name"
     fi
@@ -515,6 +516,16 @@ login_screen() {
     if [ "$name" != lightdm ] && [ -e /etc/xdg/autostart/light-locker.desktop ]; then no_autostart light-locker; fi
     wm="$(for wm in "${WMS[@]}"; do if wm_installed "$wm"; then wm_title "$wm"; fi; done | paste -sd, - | sed 's/,/, /g')"
     [ -z "$wm" ] || remember "Restart the computer, then pick your session at the login screen: $wm."
+}
+
+sddm_settings() {
+    mkdir -p /etc/sddm.conf.d
+    {
+        echo '[General]'
+        echo "# KDE brings an on-screen keyboard along, and it would cover the password"
+        echo 'InputMethod='
+        if [ "$MACHINE" = desktop ]; then echo 'Numlock=on'; fi
+    } >/etc/sddm.conf.d/10-dev-setup.conf
 }
 
 # no_autostart NAME    what a package starts in every desktop shall not start
@@ -546,10 +557,6 @@ preselect_session() {
             if [ ! -s /var/lib/sddm/state.conf ] && [ -d /var/lib/sddm ]; then
                 printf '[Last]\nSession=%s\nUser=%s\n' "$file" "$USER_NAME" >/var/lib/sddm/state.conf
                 chown sddm: /var/lib/sddm/state.conf
-            fi
-            if [ "$MACHINE" = desktop ]; then
-                mkdir -p /etc/sddm.conf.d
-                printf '[General]\nNumlock=on\n' >/etc/sddm.conf.d/10-dev-setup.conf
             fi
             ;;
         lightdm)
