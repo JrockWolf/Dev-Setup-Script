@@ -29,9 +29,9 @@ as_user() {
         cd "$USER_HOME" || cd /
         if [ "$USER_NAME" = root ]; then exec env -i "${vars[@]}" "$@"
         elif have runuser; then exec runuser -u "$USER_NAME" -- env -i "${vars[@]}" "$@"
-        elif have sudo; then exec sudo -n -u "$USER_NAME" -- env -i "${vars[@]}" "$@"
-        elif have doas; then exec doas -u "$USER_NAME" env -i "${vars[@]}" "$@"
-        else exec su -s /bin/sh -c "exec $(quoted env -i "${vars[@]}" "$@")" "$USER_NAME"
+        # Not sudo or doas: unless they were told otherwise, they refuse even root
+        elif have su; then exec su -s /bin/sh -c "exec $(quoted env -i "${vars[@]}" "$@")" "$USER_NAME"
+        else exec chroot --userspec="$USER_NAME" --skip-chdir / env -i "${vars[@]}" "$@"     # tiny containers
         fi
     )
 }

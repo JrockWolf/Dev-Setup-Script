@@ -129,6 +129,19 @@ lock() {
     fi
 }
 
+# Hyprland without hypridle, as on Alpine. The rest is like in hypridle.conf.
+swayidle_for_hyprland() {
+    off="hyprctl dispatch dpms off" on="hyprctl dispatch dpms on"
+    if [ -e "$CONFIG/hypr/hyprland.lua" ]; then
+        off="hyprctl dispatch 'hl.dsp.dpms({action = \"off\"})'" on="hyprctl dispatch 'hl.dsp.dpms({action = \"on\"})'"
+    fi
+    set -- timeout "$LOCK_AFTER" "$SELF lock" timeout "$SCREEN_OFF_AFTER" "$off" resume "$on" before-sleep "$SELF lock"
+    # [laptop]
+    set -- "$@" timeout 1200 "$SELF idle-suspend"
+    # [/laptop]
+    once swayidle -w "$@"
+}
+
 # Where there is no xss-lock: nobody gets in by opening the lid of a laptop
 sleep_watch() {
     dbus-monitor --system "type='signal',member='PrepareForSleep'" 2>/dev/null | while read -r line; do
@@ -240,6 +253,7 @@ start() {
         fi
         once mako
         once nm-applet --indicator
+        [ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] || have hypridle || swayidle_for_hyprland
     else
         start_picom
         [ "$wm" = awesome ] || once dunst  # awesome shows notifications itself

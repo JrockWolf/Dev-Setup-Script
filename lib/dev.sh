@@ -67,8 +67,10 @@ get_opencode() {
         ok opencode "was already there"
         return
     fi
-    if [ -s "$USER_HOME/.nvm/nvm.sh" ]; then twice with_node npm install -g opencode-ai
-    elif have npm; then twice npm install -g opencode-ai
+    # npm 12 only runs a package's install script if it is allowed by name
+    local -a install=(npm install -g --allow-scripts=opencode-ai opencode-ai)
+    if [ -s "$USER_HOME/.nvm/nvm.sh" ]; then twice with_node "${install[@]}"
+    elif have npm; then twice "${install[@]}"
     else false
     fi && with_node opencode --version && { ok opencode "npm"; return; }
     fetch https://opencode.ai/install "$STATE/opencode.sh" && as_user bash <"$STATE/opencode.sh" &&

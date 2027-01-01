@@ -372,8 +372,10 @@ wm_hyprland() {
         problem Hyprland "$DISTRO_NAME has no package for it. Sway is the closest one that is available."
         return
     fi
-    needed hyprland hyprlock || have Hyprland || return
-    needed_by_config hypridle
+    needed hyprland || have Hyprland || return
+    # Alpine has only Hyprland itself. The session helper can use Sway's programs, too.
+    if offered hyprlock; then needed hyprlock; else needed swaylock; fi
+    if offered hypridle; then needed_by_config hypridle; else needed swayidle; fi
     extras portal-hyprland
     version="$(hyprland_version)"
     echo "Hyprland version: ${version:-unknown}"
@@ -491,8 +493,8 @@ login_screen() {
     # Some distros bring this along with XFCE. Without LightDM it locks the
     # screen for good, so that is left to xfce4-screensaver.
     if [ "$name" != lightdm ]; then no_autostart light-locker; fi
-    wm="$(for wm in "${WMS[@]}"; do wm_title "$wm"; done | paste -sd, - | sed 's/,/, /g')"
-    remember "Restart the computer, then pick your session at the login screen: $wm."
+    wm="$(for wm in "${WMS[@]}"; do if wm_installed "$wm"; then wm_title "$wm"; fi; done | paste -sd, - | sed 's/,/, /g')"
+    [ -z "$wm" ] || remember "Restart the computer, then pick your session at the login screen: $wm."
 }
 
 no_autostart() {
