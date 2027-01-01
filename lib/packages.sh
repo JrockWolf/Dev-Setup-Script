@@ -179,7 +179,8 @@ upgrade_system() {
 build_index() {
     local repo
     local -a dnf=(dnf -q)
-    [ "${1:-}" != cached ] || dnf+=(-C)
+    # Half a list would be worse than none, so here every archive has to be there
+    [ "${1:-}" != cached ] || dnf=(command dnf -q -C --setopt=skip_if_unavailable=0)
     case "$PM" in
         apt) apt-cache dumpavail | sed -n 's/^Package: //p' ;;
         dnf) "${dnf[@]}" repoquery --qf '%{name}\n' ;;
@@ -203,8 +204,8 @@ build_index() {
 # nothing at all on a new system, and on RHEL hardly anything before EPEL
 first_index() {
     [ "$PACKAGES" = yes ] || return 0
-    if needs_epel; then
-        installed epel-release || installed "oracle-epel-release-el${DISTRO_VERSION%%.*}" || : >"$STATE/index"
+    if needs_epel && ! installed epel-release && ! installed "oracle-epel-release-el${DISTRO_VERSION%%.*}"; then
+        : >"$STATE/index"
         return
     fi
     if [ -s "$STATE/index" ] || [ "$DRY_RUN" = yes ]; then return; fi

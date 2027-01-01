@@ -190,9 +190,16 @@ shared_tools() {
 }
 
 x11_tools() {
+    local new_picom=""
     if ! needed xserver xinit x11-libinput; then have_xorg || return; fi
     needed xrandr xset xsetroot setxkbmap i3lock
+    # Since version 10 picom starts in every session of every desktop. XFCE and
+    # Cinnamon have effects of their own, and their window managers can crash
+    # when both meet. The configs here start it themselves.
+    have picom || new_picom=yes
+    [ -z "$new_picom" ] || no_autostart picom   # first of all, in case something interrupts this
     helpers picom feh dunst maim xdotool
+    [ -z "$new_picom" ] || no_autostart picom
     extras xss-lock xprop nitrogen xterm        # the session helper can lock without xss-lock
     if [ "$MACHINE" = desktop ]; then extras numlockx; else extras cbatticon; fi
     larger_x11
@@ -500,14 +507,21 @@ login_screen() {
     fi
     # Some distros bring this along with XFCE. Without LightDM it locks the
     # screen for good, so that is left to xfce4-screensaver.
-    if [ "$name" != lightdm ]; then no_autostart light-locker; fi
+    if [ "$name" != lightdm ] && [ -e /etc/xdg/autostart/light-locker.desktop ]; then no_autostart light-locker; fi
     wm="$(for wm in "${WMS[@]}"; do if wm_installed "$wm"; then wm_title "$wm"; fi; done | paste -sd, - | sed 's/,/, /g')"
     [ -z "$wm" ] || remember "Restart the computer, then pick your session at the login screen: $wm."
 }
 
+# no_autostart NAME    what a package starts in every desktop shall not start
 no_autostart() {
     local file="/etc/xdg/autostart/$1.desktop"
     if [ -f "$file" ] && ! grep -q '^Hidden=' "$file"; then sed -i '/^\[Desktop Entry\]/a Hidden=true' "$file"; fi
+    # An update of the package can bring that file back, so the user gets one, too
+    file="$USER_HOME/.config/autostart/$1.desktop"
+    user_dir "$(dirname "$file")"
+    # shellcheck disable=SC2016  # expanded by the inner shell
+    [ -e "$file" ] ||
+        as_user sh -c 'printf "[Desktop Entry]\nType=Application\nName=%s\nHidden=true\n" "$2" >"$1"' sh "$file" "$1"
 }
 
 # The first choice is what you get without touching the session menu

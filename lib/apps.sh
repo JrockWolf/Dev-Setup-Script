@@ -179,11 +179,13 @@ dopamine_release() {
     pm_install_file "$STATE/dopamine.$kind"
 }
 
-# For distros without deb or rpm. Unpacked, an AppImage needs no FUSE.
+# For distros without deb or rpm. Unpacked, an AppImage needs no FUSE. (The
+# AUR has it, too, but there it needs a second AUR package of its own.)
 dopamine_appimage() {
     local version
     [ "$LIBC" = glibc ] || return 1
     version="$(latest_release digimezzo/dopamine)" || return 1
+    extras electron-libs        # an AppImage takes these for granted
     mkdir -p "$STATE/dopamine"
     fetch "https://github.com/digimezzo/dopamine/releases/download/$version/Dopamine-${version#v}.AppImage" \
         "$STATE/dopamine/app" || return 1
@@ -203,9 +205,7 @@ dopamine_appimage() {
 get_obs() { app obs pkg:obs-studio flatpak:com.obsproject.Studio; }
 get_vlc() { app vlc pkg:vlc flatpak:org.videolan.VLC; }
 get_spotify() { app spotify flatpak:com.spotify.Client pkg:spotify; }
-get_dopamine() {
-    app dopamine dopamine_release aur:dopamine-bin dopamine_appimage
-}
+get_dopamine() { app dopamine dopamine_release dopamine_appimage; }
 
 # ── Notes ────────────────────────────────────────────────────────
 get_obsidian() { app obsidian flatpak:md.obsidian.Obsidian pkg:obsidian; }

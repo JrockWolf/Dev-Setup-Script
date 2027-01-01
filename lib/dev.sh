@@ -7,7 +7,8 @@
 
 get_tools() {
     local name found=""
-    needed compiler make git git-lfs tmux curl wget jq httpie
+    needed compiler make git git-lfs tmux curl wget jq
+    helpers httpie
     extras pkg-config openssl-headers
     if have git-lfs; then git lfs install --system --skip-repo; fi
     for name in gcc make git git-lfs tmux jq http; do

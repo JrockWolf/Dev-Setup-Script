@@ -165,7 +165,7 @@ Each one comes from the first of these that works on the distro:
 | | **Telegram** | Flatpak, native package |
 | `media` | **OBS Studio**, **VLC** | native package (RPM Fusion is added on Fedora), Flatpak |
 | | **Spotify** | Flatpak, native package |
-| | **Dopamine** | release from GitHub, AUR |
+| | **Dopamine** | release from GitHub |
 | `notes` | **Obsidian** | Flatpak, native package |
 | `dev` | `tools`: compiler, make, git + Git LFS, tmux, jq, httpie | native |
 | | `python`: Python 3 + pip + venv | native |

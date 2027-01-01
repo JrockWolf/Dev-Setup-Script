@@ -168,6 +168,7 @@ neovim
 helix                apt=hx
 vscode               apt=- dnf=- zypper=- pacman=-
 fastfetch
+electron-libs        gtk3,nss,alsa-lib apt=libgtk-3-0t64,libnss3,libasound2t64,libgbm1|libgtk-3-0,libnss3,libasound2,libgbm1 dnf=gtk3,nss,alsa-lib,mesa-libgbm pacman=gtk3,nss,alsa-lib,mesa zypper=libgtk-3-0,mozilla-nss,libasound2,libgbm1 xbps=gtk+3,nss,alsa-lib,libgbm emerge=x11-libs/gtk+:3,dev-libs/nss,media-libs/alsa-lib eopkg=libgtk-3,nss,alsa-lib
 
 # ── Development ──────────────────────────────────────────────────
 compiler             apt=build-essential dnf=gcc,gcc-c++|gcc-c++ pacman=base-devel zypper=gcc,gcc-c++ xbps=base-devel apk=build-base emerge=sys-devel/gcc eopkg=gcc,g++|gcc

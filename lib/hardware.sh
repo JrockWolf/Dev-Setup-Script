@@ -191,14 +191,17 @@ EOF
 # ── Bluetooth ────────────────────────────────────────────────────
 setup_bluetooth() {
     needed bluez || return
-    helpers blueman
     extras bluez-utils
+    # Plasma has its own program for this
+    if wants_wm kde; then extras bluedevil; fi
+    if [ "${WMS[*]}" != kde ]; then helpers blueman; fi
     [ "$(init_system)" = systemd ] || service_enable dbus
     service_enable bluetooth bluetoothd || { problem Bluetooth "its service could not be enabled"; return; }
     service_start bluetooth
     service_start bluetoothd
     join_groups bluetooth lp
     if have blueman-manager; then ok Bluetooth "blueman in the tray"
+    elif wants_wm kde; then ok Bluetooth "in the tray of KDE"
     else ok Bluetooth "bluetoothctl in a terminal"
     fi
 }
