@@ -74,7 +74,7 @@ curl -fsSL https://raw.githubusercontent.com/JrockWolf/Dev-Setup-Script/master/i
 | Option | |
 |---|---|
 | `--laptop`, `--desktop` | the kind of computer (default: does it have a battery?) |
-| `--wm NAME,...` | `i3` `sway` `hyprland` `bspwm` `awesome` `qtile` `fluxbox` `dwm` `kde` `xfce` `cinnamon`, or `none` |
+| `--wm NAME,...` | `i3` `sway` `hyprland` `bspwm` `awesome` `qtile` `fluxbox` `dwm` `kde` `xfce` `cinnamon`, or `none` (default: `i3`, or `kde` where the distro has dropped X11) |
 | `--apps NAME,...` | only these apps (`firefox`), groups (`dev`), or `all`, or `none` |
 | `--skip NAME,...` | leave out apps, groups, or the parts `upgrade`, `hardware`, `wm` |
 | `--only NAME,...` | do nothing but these |
@@ -204,13 +204,15 @@ Not every distro packages everything. What is missing is skipped, and the summar
 
 | | |
 |---|---|
-| Installed with the one-liner and booted in a virtual machine. All window managers and desktops started, locked and unlocked | Ubuntu 24.04 and 26.04 |
-| Installed with the one-liner in a container | Ubuntu 22.04, 26.10 and 27.04 |
-| Plan, and every package name looked up in the distro's own lists | Linux Mint 22, Manjaro, Mageia 9, OpenMandriva, Gentoo |
+| Installed with the one-liner and booted in a virtual machine: login screen, sessions, network, notifications, lock and unlock | **Ubuntu** 24.04 and 26.04 (between them all eleven window managers and desktops), **Debian** 12 (Sway, AwesomeWM, Fluxbox, and KDE without its lock screen) and 13 (i3, Sway, KDE), **Fedora** 45 (i3, KDE), **Arch** (i3, Sway, Hyprland, XFCE), **Rocky** 9 (i3) and 10 (KDE), **Void** (i3, Sway, bspwm, Qtile, Fluxbox, XFCE), **Alpine** 3.25 (i3, Sway, Hyprland, XFCE) |
+| The same on a computer that already has a desktop | i3 next to Cinnamon, on an Ubuntu 24.04 made to look like **Linux Mint** 22 |
+| Installed with the one-liner in a container | **Ubuntu** 22.04, 26.10 and 27.04 |
+| Plan, and every package name looked up in the distro's own lists | Debian testing, Linux Mint 22, Manjaro, Mageia 9, OpenMandriva, Gentoo |
 | Module evaluated, not installed | NixOS 26.05 and 26.11 |
-| Only the plan (`--dry-run`) | Debian, Devuan, Kali, Parrot, Fedora, Rocky, AlmaLinux, Oracle, Amazon Linux, Arch, CachyOS, Artix, openSUSE, Solus, Slackware |
+| Only the plan (`--dry-run`) | Devuan, Kali, Parrot, AlmaLinux, Oracle, Amazon Linux, CachyOS, Artix, openSUSE, Solus, Slackware |
+| Never tried | Chimera beyond the first steps, the read-only systems, real graphics cards, suspend |
 
-On the last group package names may be off here and there. The summary at the end names everything that could not be installed.
+Where only the plan was tested, package names may be off here and there. The summary at the end names everything that could not be installed.
 
 ---
 
