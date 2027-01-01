@@ -143,6 +143,8 @@ put() {
 }
 
 # ── Services ─────────────────────────────────────────────────────
+runit_dir() { if [ -d /etc/runit/sv ]; then echo /etc/runit/sv; else echo /etc/sv; fi; }    # Artix, Void
+
 service_file() {
     local dir
     case "$(init_system)" in
@@ -153,31 +155,29 @@ service_file() {
             return 1
             ;;
         openrc | sysv) [ -x "/etc/init.d/$1" ] ;;
-        runit) [ -d "/etc/sv/$1" ] || [ -d "/etc/runit/sv/$1" ] ;;
+        runit) [ -d "$(runit_dir)/$1" ] ;;
         dinit) [ -e "/etc/dinit.d/$1" ] || [ -e "/usr/lib/dinit.d/$1" ] || [ -e "/lib/dinit.d/$1" ] ;;
-        s6) [ -d "/etc/s6/sv/$1" ] || [ -d "/etc/s6/adminsv/$1" ] ;;
+        s6) [ -d "/etc/s6/sv/$1" ] || [ -d "/etc/s6/sv/$1-srv" ] || [ -d "/etc/s6/adminsv/$1" ] ;;
         *) return 1 ;;
     esac
 }
 
-# service_enable NAME...    starts it at boot; the first name that exists counts
+# service_enable NAME...    from the next boot on; service_start is for now.
+# The names are what different distros call the same service.
 service_enable() {
     local name
+    if [ "$(init_system)" != systemd ]; then
+        for name; do service_enabled "$name" && return 0; done
+    fi
     for name; do
         service_file "$name" || continue
         case "$(init_system)" in
             systemd) systemctl enable "$name.service" ;;
             openrc) rc-update add "$name" default ;;
             sysv) if have update-rc.d; then update-rc.d "$name" defaults; else chkconfig "$name" on; fi ;;
-            dinit) dinitctl enable "$name" || dinitctl -o enable "$name" ;;
-            s6) s6-rc-bundle-update add default "$name" ;;
-            runit)
-                if [ -d /etc/runit/sv ]; then       # Artix
-                    ln -sfn "/etc/runit/sv/$name" "/etc/runit/runsvdir/default/$name"
-                else                                # Void
-                    ln -sfn "/etc/sv/$name" "/etc/runit/runsvdir/default/$name"
-                fi
-                ;;
+            dinit) dinitctl -o enable "$name" || dinitctl enable "$name" ;;     # without -o it starts at once
+            runit) runit_enable "$name" ;;
+            s6) s6_change enable "$name" ;;
         esac
         return
     done
@@ -185,36 +185,79 @@ service_enable() {
     return 1
 }
 
+# Leaves it running until the next boot, so that the network stays up
 service_disable() {
     service_file "$1" || return 0
     case "$(init_system)" in
         systemd) systemctl disable "$1.service" ;;
-        openrc) rc-update del "$1" ;;
+        openrc) rc-update --all del "$1" || true ;;      # it isn't in every runlevel
         sysv) if have update-rc.d; then update-rc.d "$1" remove; else chkconfig "$1" off; fi ;;
-        dinit) dinitctl disable "$1" || dinitctl -o disable "$1" ;;
-        s6) s6-rc-bundle-update delete default "$1" ;;
-        runit) rm -f "/etc/runit/runsvdir/default/$1" ;;
+        dinit) dinitctl -o disable "$1" || dinitctl disable "$1" ;;
+        runit) : >"$(runit_dir)/$1/down" ;;
+        s6) s6_change disable "$1" ;;
     esac
 }
 
 service_enabled() {
     case "$(init_system)" in
         systemd) systemctl is-enabled --quiet "$1.service" 2>/dev/null ;;
-        openrc) [ -e "/etc/runlevels/default/$1" ] || [ -e "/etc/runlevels/boot/$1" ] ;;
+        openrc) ls /etc/runlevels/*/"$1" >/dev/null 2>&1 ;;
         sysv) ls /etc/rc[2345].d/S[0-9][0-9]"$1" >/dev/null 2>&1 ;;
-        dinit) [ -e "/etc/dinit.d/boot.d/$1" ] ;;
-        s6) [ -e "/etc/s6/adminsv/default/contents.d/$1" ] ;;
-        runit) [ -e "/etc/runit/runsvdir/default/$1" ] ;;
+        dinit) [ -e "/etc/dinit.d/boot.d/$1" ] || [ -e "/usr/lib/dinit.d/boot.d/$1" ] ;;
+        runit) [ -e "/etc/runit/runsvdir/default/$1" ] && [ ! -e "$(runit_dir)/$1/down" ] ;;
+        s6)
+            if have s6-rc-set-commit; then s6 set status "$1" 2>/dev/null | grep -qE '/(active|always)$'
+            else [ -e "/etc/s6/adminsv/default/contents.d/$1" ]
+            fi
+            ;;
         *) return 1 ;;
     esac
+}
+
+# runit starts whatever is linked here within five seconds, which would bring
+# up the login screen in the middle of everything. A file called "down" stops
+# that, and is no longer needed once runit knows the service.
+runit_enable() {
+    local dir try link="/etc/runit/runsvdir/default/$1"
+    dir="$(runit_dir)/$1"
+    if [ ! -e "$link" ]; then
+        : >"$dir/down"
+        ln -sfn "$dir" "$link" || return 1
+        for try in 1 2 3 4 5 6 7 8 9 10; do
+            if ! pgrep -x runsvdir >/dev/null || sv status "$link" >/dev/null 2>&1; then break; fi
+            sleep 1
+        done
+    fi
+    rm -f "${dir:?}/down"
+}
+
+# s6_change enable|disable NAME
+s6_change() {
+    if have s6-rc-set-commit; then
+        if [ "$1" = enable ]; then s6 set enable --pull-dependencies "$2"; else s6 set disable "$2"; fi &&
+            s6 set commit &&
+            if [ -d /run/s6-rc ]; then s6 live install; else s6 live install --init; fi
+    elif [ "$1" = enable ]; then    # Artix before it had the "s6" command
+        mkdir -p /etc/s6/adminsv/default/contents.d &&
+            : >"/etc/s6/adminsv/default/contents.d/$2" && s6-db-reload
+    else
+        rm -f "/etc/s6/adminsv/default/contents.d/$2" && s6-db-reload
+    fi
 }
 
 # Debian and Ubuntu start a service the moment it is unpacked. These would
 # take the network or the screen away from whoever is watching, so they have
 # to wait for the next boot. The mask itself is gone after a restart, too.
 hold_services() {
-    local name
-    [ "$PM" = apt ] && [ -d /run/systemd/system ] || return 0
+    local name policy=/usr/sbin/policy-rc.d
+    [ "$PM" = apt ] || return 0
+    if [ ! -d /run/systemd/system ]; then       # Devuan, antiX
+        [ -e "$policy" ] && return
+        printf '%s\n' '#!/bin/sh' '# From Dev-Setup-Script, which removes this file at the end' \
+            'case "$1" in network-manager | gdm3 | lightdm | sddm) exit 101 ;; esac' >"$policy"
+        chmod 755 "$policy"
+        return
+    fi
     for name in NetworkManager gdm3 lightdm sddm; do
         service_file "$name" && continue
         systemctl mask --runtime "$name.service" && echo "$name" >>"$STATE/held"
@@ -223,6 +266,7 @@ hold_services() {
 
 release_services() {
     local name
+    if grep -qs 'From Dev-Setup-Script' /usr/sbin/policy-rc.d; then rm -f /usr/sbin/policy-rc.d; fi
     [ -f "$STATE/held" ] || return 0
     while read -r name; do systemctl unmask --runtime "$name.service" >/dev/null 2>&1; done <"$STATE/held"
     rm -f "$STATE/held"
@@ -237,8 +281,9 @@ service_start() {
         systemd) [ ! -d /run/systemd/system ] || timeout 60 systemctl start "$1.service" ;;
         openrc) rc-service "$1" start ;;
         sysv) service "$1" start ;;
-        dinit) dinitctl start "$1" ;;
-        *) ;;       # runit and s6 start what is enabled by themselves
+        dinit) timeout 60 dinitctl start "$1" ;;
+        runit) sv up "/etc/runit/runsvdir/default/$1" ;;
+        s6) timeout 60 s6-rc -u change "$1" ;;
     esac
     return 0
 }

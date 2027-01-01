@@ -187,9 +187,11 @@ EOF
 setup_bluetooth() {
     needed bluez blueman || return
     extras bluez-utils
+    [ "$(init_system)" = systemd ] || service_enable dbus
     service_enable bluetooth bluetoothd || { problem Bluetooth "its service could not be enabled"; return; }
     service_start bluetooth
     service_start bluetoothd
+    join_groups bluetooth lp
     ok Bluetooth "blueman in the tray"
 }
 
@@ -202,7 +204,18 @@ setup_wifi() {
     fi
     needed networkmanager networkmanager-wifi || return
     extras nmtui nm-applet
+    join_groups network plugdev
     ok "NetworkManager" "network icon in the tray, or run nmtui"
+}
+
+# join_groups NAME...    Alpine, Void and Gentoo let only the members of
+# certain groups change the network or use Bluetooth
+join_groups() {
+    local name
+    case "$PM" in xbps | apk | emerge) ;; *) return 0 ;; esac
+    for name; do
+        if getent group "$name" >/dev/null; then add_to_group "$name"; fi
+    done
 }
 
 wifi_firmware() {
@@ -279,12 +292,14 @@ has_fixed_address() {
 
 # The very last step: from the next boot on, NetworkManager is in charge.
 switch_network() {
-    local rival
+    local rival manager
+    local -a rivals=(systemd-networkd systemd-networkd-wait-online dhcpcd iwd connman wicked netctl)
     release_services
-    if ! service_file NetworkManager; then return; fi
+    for manager in NetworkManager networkmanager network-manager; do service_file "$manager" && break; done
+    if ! service_file "$manager"; then return; fi
     if LC_ALL=C nmcli -t -f RUNNING general 2>/dev/null | grep -qx running; then return; fi     # it already is
     if ! ls /etc/netplan/*.yaml >/dev/null 2>&1 && has_fixed_address; then
-        service_disable NetworkManager
+        service_disable "$manager"
         remember "Your network has a fixed address, so it was left as it is. To use NetworkManager instead, set the address up in nmtui first."
         return
     fi
@@ -300,14 +315,22 @@ switch_network() {
     elif [ -e /usr/lib/NetworkManager/conf.d/10-globally-managed-devices.conf ]; then
         : >/etc/NetworkManager/conf.d/10-globally-managed-devices.conf
     fi
-    for rival in systemd-networkd systemd-networkd-wait-online dhcpcd iwd connman wicked netctl; do
-        service_enabled "$rival" && service_disable "$rival"
-    done
     if [ "$(init_system)" = systemd ]; then
         systemctl disable systemd-networkd.socket 2>/dev/null
+    else
+        # NetworkManager starts a wpa_supplicant of its own. With systemd that
+        # goes through the service of this name, so there it has to stay.
+        rivals+=(wpa_supplicant)
+        for rival in /etc/runlevels/*/net.*; do         # Gentoo
+            case "$rival" in *"*"* | */net.lo) ;; *) rivals+=("$(basename "$rival")") ;; esac
+        done
+        service_enable dbus
     fi
+    for rival in "${rivals[@]}"; do
+        if service_enabled "$rival"; then service_disable "$rival"; fi
+    done
     move_interfaces
-    service_enable NetworkManager || problem NetworkManager "its service could not be enabled"
+    service_enable "$manager" || problem NetworkManager "its service could not be enabled"
     remember "From the next start on, NetworkManager runs your network. If the Wi-Fi doesn't come back by itself, pick it from the network icon or in nmtui."
 }
 

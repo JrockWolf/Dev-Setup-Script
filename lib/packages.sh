@@ -23,6 +23,8 @@ load_names() {
             esac
         done
     done <"$SRC/lib/packages.list"
+    # This one is part of systemd, and Debian has relatives without it
+    if [ "$(init_system)" != systemd ]; then NAMES[dbus]="${NAMES[dbus]#dbus-user-session|}"; fi
 }
 
 # ── The package managers ─────────────────────────────────────────
@@ -174,7 +176,7 @@ build_index() {
                 ( cd "$repo" && printf '%s\n' *-*/*/ virtual/*/ | sed 's|/$||' )
             done
             ;;
-        eopkg) eopkg --no-color list-available | awk '{ print $1 }' ;;
+        eopkg) eopkg --no-color list-available | awk '$2 == "-" { print $1 }' ;;
     esac 2>/dev/null | grep . | sort -u >"$STATE/index"
 }
 
@@ -216,17 +218,21 @@ offered() { resolve "$1" >/dev/null; }
 
 # ── Installing ───────────────────────────────────────────────────
 add_packages() {
-    local mode="$1" key name names
+    local mode="$1" key name names init
     local -a wanted=() missing=() failed=()
     shift
     if [ "$PACKAGES" = no ]; then
         echo "+ not installing: $*"
         return 0
     fi
+    init="$(init_system)"
     for key; do
         if names="$(resolve "$key")"; then
             for name in $names; do
                 installed "$name" || wanted+=("$name")
+                # Artix has the service files in packages like sddm-runit
+                if [ "$PM" = pacman ] && [ "$init" != systemd ] && grep -qxF "$name-$init" "$STATE/index" &&
+                    ! installed "$name-$init"; then wanted+=("$name-$init"); fi
             done
         else
             missing+=("$key")
@@ -492,7 +498,7 @@ setup_flatpak() {
 flatpak_install() {
     have flatpak && flatpak remotes --system | grep -qw flathub || return 1
     twice flatpak install -y --noninteractive --system flathub "$1" || return 1
-    if [ -n "${2:-}" ] && ! have "$2"; then
+    if [ -n "${2:-}" ]; then
         mkdir -p /usr/local/bin
         ln -sf "/var/lib/flatpak/exports/bin/$1" "/usr/local/bin/$2"
     fi

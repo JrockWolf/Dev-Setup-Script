@@ -121,8 +121,9 @@ dev_docker() {
     add_to_group docker
     if [ "$WSL" = yes ] && [ "$(init_system)" = none ]; then
         remember "Docker needs systemd in WSL: put 'systemd=true' under [boot] in /etc/wsl.conf and restart WSL."
-    elif service_enable docker; then
+    elif service_enable docker dockerd; then
         service_start docker
+        service_start dockerd
     else
         problem Docker "its service could not be enabled"
         return
@@ -264,21 +265,37 @@ EOF
 
 # shell_file FILE FUNCTION    replaces our block in FILE by what FUNCTION prints
 shell_file() {
-    local file="$USER_HOME/$1"
+    local file="$USER_HOME/$1" new="$STATE/shell"
     user_dir "$(dirname "$file")"
-    : >"$STATE/shell"
+    : >"$new"
     if [ -f "$file" ]; then
-        grep -qF "$SHELL_BEGIN" "$file" || back_up "$file"
-        sed "/^$SHELL_BEGIN\$/,/^$SHELL_END\$/d" "$file" >"$STATE/shell"
+        if ! grep -qF "$SHELL_BEGIN" "$file" && ! back_up "$file"; then
+            problem "$file" "could not be backed up, so it was left alone"
+            return 1
+        fi
+        # Everything but our block. If its last line is missing there is no
+        # telling where it ends, so then the lines stay.
+        awk -v first="$SHELL_BEGIN" -v last="$SHELL_END" '
+            $0 == first { printf "%s", held; held = ""; inside = 1; next }
+            inside && $0 == last { held = ""; inside = 0; next }
+            inside { held = held $0 "\n"; next }
+            { print }
+            END { printf "%s", held }
+        ' "$file" >"$new" || { problem "$file" "could not be read, so it was left alone"; return 1; }
     fi
     {
-        cat "$STATE/shell"
         echo "$SHELL_BEGIN"
         echo "# Written by Dev-Setup-Script, which replaces everything up to the last line"
         "$2"
         echo "$SHELL_END"
-    } | as_user sh -c 'cat >"$1.dev-setup" && cat "$1.dev-setup" >"$1" && rm -f "$1.dev-setup"' sh "$file" ||
-        { problem "$file" "could not be written"; return 1; }
+    } >>"$new"
+    # Written in place, because the file may be a link into a dotfiles folder
+    if [ "$(tail -n 1 "$new")" != "$SHELL_END" ] || ! as_user sh -c '
+            cat >"$1.dev-setup" && { [ ! -e "$1" ] || [ -w "$1" ]; } || { rm -f "$1.dev-setup"; exit 1; }
+            cat "$1.dev-setup" >"$1" && rm -f "$1.dev-setup"' sh "$file" <"$new"; then
+        problem "$file" "could not be written"
+        return 1
+    fi
     ok "Shell" "$file"
 }
 

@@ -28,7 +28,14 @@ CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
 SELF="$CONFIG/dev-setup/session"
 
 have()    { command -v "$1" >/dev/null 2>&1; }
-running() { pgrep -x "$1" >/dev/null 2>&1; }
+
+# Someone else may be logged in as well, so only look at our own programs.
+# The small pgrep of busybox can't tell them apart.
+mine=""
+pgrep --version >/dev/null 2>&1 && mine="-u $(id -u)"
+# shellcheck disable=SC2086  # an empty $mine must vanish
+find_mine() { pgrep $mine "$@" >/dev/null 2>&1; }
+running()   { find_mine -x "$1"; }
 
 # Start a program in the background unless it is missing or already running.
 once() {
@@ -148,7 +155,7 @@ wallpaper() {
 # The dialog that asks for your password when an app needs admin rights.
 # Every distro keeps the program somewhere else.
 start_polkit_agent() {
-    pgrep -f 'polkit-.*-authentication-agent|lxpolkit|hyprpolkitagent' >/dev/null 2>&1 && return 0
+    find_mine -f 'polkit-.*-authentication-agent|lxpolkit|hyprpolkitagent' && return 0
     for agent in \
         /usr/lib/*/polkit-mate/polkit-mate-authentication-agent-1 \
         /usr/lib*/polkit-*/polkit-*-authentication-agent-1 \
@@ -157,7 +164,8 @@ start_polkit_agent() {
         /usr/libexec/polkit-*-authentication-agent-1 \
         /usr/libexec/*/polkit-*-authentication-agent-1 \
         /usr/lib*/polkit-kde-authentication-agent-1 \
-        /usr/libexec/lxpolkit /usr/bin/lxpolkit
+        /usr/libexec/lxpolkit /usr/bin/lxpolkit \
+        /run/current-system/sw/libexec/polkit-*-authentication-agent-1
     do
         [ -x "$agent" ] && { "$agent" >/dev/null 2>&1 & return 0; }
     done
@@ -219,7 +227,7 @@ start() {
     start_polkit_agent
     start_sound
     # [laptop]
-    pgrep -f 'dev-setup/session battery-watch' >/dev/null 2>&1 || "$SELF" battery-watch >/dev/null 2>&1 &
+    find_mine -f 'dev-setup/session battery-watch' || "$SELF" battery-watch >/dev/null 2>&1 &
     # [/laptop]
     return 0
 }

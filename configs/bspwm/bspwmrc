@@ -54,7 +54,7 @@ bspc rule -a Gimp state=floating
 # ── Autostart ────────────────────────────────────────────────────
 
 # Key daemon
-pgrep -x sxhkd > /dev/null || sxhkd &
+pgrep -u "$(id -u)" -x sxhkd >/dev/null || sxhkd &
 
 # Compositor, notifications, tray applets, screen lock and wallpaper.
 # Place a wallpaper at ~/.config/bspwm/wallpaper.jpg (or .png) to use it.

@@ -128,19 +128,24 @@ terminal_app() {
     if have "$name"; then ok Terminal "$name"; else problem Terminal "none could be installed"; fi
 }
 
+# Hands out the screen, keyboard and mouse where there is no systemd
+seat_services() {
+    needed dbus polkit
+    extras elogind
+    # Alpine starts out with a device manager that X11 and Wayland don't
+    # understand, so they would find neither keyboard nor mouse
+    if have setup-devd; then setup-devd udev; fi
+    service_enable dbus
+    service_enable logind elogind || service_enable seatd
+    service_enable polkit polkitd
+    ok "Session services"
+}
+
 # What every window manager here needs, whatever the display server
 shared_tools() {
     needed dbus polkit polkit-agent rofi pavucontrol playerctl notify-send pactl portal portal-gtk
     extras lxappearance xdg-user-dirs
     if [ "$MACHINE" = laptop ]; then needed brightnessctl; else extras brightnessctl; fi
-    case "$(init_system)" in
-        systemd) ;;
-        *)      # hands out screen, keyboard and mouse where there is no systemd
-            extras elogind
-            service_enable dbus
-            service_enable elogind
-            ;;
-    esac
     icon_font
     terminal_app
     put session/session.sh "$OURS/session" 755

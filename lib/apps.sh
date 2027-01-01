@@ -15,7 +15,7 @@ app() {
     local name="$1" commands="$2" command method from
     shift 2
     for command in ${commands//,/ }; do
-        if have "$command"; then ok "$name" "was already there"; return; fi
+        if have "$command" && ! only_a_stub "$command"; then ok "$name" "was already there"; return; fi
     done
     command="${commands%%,*}"
     for method; do
@@ -29,11 +29,15 @@ app() {
             aur:*) aur_install "${method#*:}" || continue; from=AUR ;;
             *) "$method" || continue; from="${method//_/ }" ;;
         esac
+        ! only_a_stub "$command" || continue
         ok "$name" "$from"
         return
     done
     problem "$name" "none of the ways to install it worked on $DISTRO_NAME ($ARCH)"
 }
+
+# Some of Ubuntu's commands do nothing but complain that their snap is missing
+only_a_stub() { [ ! -x "/snap/bin/$1" ] && grep -qs "requires the $1 snap" "$(command -v "$1")"; }
 
 only_x86_64() {
     [ "$ARCH" = x86_64 ] && return 0
@@ -42,7 +46,7 @@ only_x86_64() {
 }
 
 # ── Browsers ─────────────────────────────────────────────────────
-# Ubuntu's "firefox" package is an empty shell that installs a snap
+# Ubuntu's "firefox" package only installs a snap
 firefox_package() {
     if [ "$PM" = apt ] && apt-cache policy firefox-esr firefox | grep -q 'Candidate:.*snap'; then return 1; fi
     offered firefox && add_packages extras firefox
@@ -54,7 +58,8 @@ mozilla_repository() {
         /etc/apt/keyrings/packages.mozilla.org.asc https://packages.mozilla.org/apt mozilla main || return 1
     # Without this, Ubuntu's shell package would win because of its version
     printf 'Package: *\nPin: origin packages.mozilla.org\nPin-Priority: 1000\n' >/etc/apt/preferences.d/mozilla
-    pm_install firefox || { rm -f /etc/apt/sources.list.d/mozilla.sources /etc/apt/preferences.d/mozilla; return 1; }
+    pm_install --allow-downgrades firefox ||
+        { rm -f /etc/apt/sources.list.d/mozilla.sources /etc/apt/preferences.d/mozilla; return 1; }
 }
 
 brave_repository() {

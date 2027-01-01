@@ -393,6 +393,7 @@ run_steps() {
         case "$WANT_SOUND" in pipewire | pulseaudio) step "Sound" setup_sound ;; esac
     fi
     if [ "${#WMS[@]}" -gt 0 ]; then
+        if [ "$PACKAGES" = yes ] && [ "$(init_system)" != systemd ]; then step "Session services" seat_services; fi
         if wants_x11_wm || wants_wayland_wm; then step "Tools for the desktop" shared_tools; fi
         if wants_x11_wm; then step "Tools for X11" x11_tools; fi
         if wants_wayland_wm; then step "Tools for Wayland" wayland_tools; fi
