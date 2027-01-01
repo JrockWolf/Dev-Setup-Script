@@ -5,7 +5,8 @@
 
 /* ── Global reset ────────────────────────────────────────────── */
 * {
-    font-family: "monospace", "Symbols Nerd Font", "Noto Color Emoji";
+    /* No emoji font here: it has digits of its own, which would win */
+    font-family: monospace, "Symbols Nerd Font";
     font-size: 12px;
     min-height: 0;
     border: none;

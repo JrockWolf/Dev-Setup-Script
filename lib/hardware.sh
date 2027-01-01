@@ -283,17 +283,22 @@ switch_network() {
     release_services
     if ! service_file NetworkManager; then return; fi
     if LC_ALL=C nmcli -t -f RUNNING general 2>/dev/null | grep -qx running; then return; fi     # it already is
-    if [ ! -d /etc/netplan ] && has_fixed_address; then
+    if ! ls /etc/netplan/*.yaml >/dev/null 2>&1 && has_fixed_address; then
         service_disable NetworkManager
         remember "Your network has a fixed address, so it was left as it is. To use NetworkManager instead, set the address up in nmtui first."
         return
     fi
     import_wifi
-    if ls /etc/netplan/*.yaml >/dev/null 2>&1 && ! grep -qs NetworkManager /etc/netplan/*.yaml; then
-        # Ubuntu Server: netplan hands everything it knows to NetworkManager,
-        # fixed addresses and Wi-Fi passwords included
-        printf 'network:\n  version: 2\n  renderer: NetworkManager\n' >/etc/netplan/90-dev-setup.yaml
-        chmod 600 /etc/netplan/90-dev-setup.yaml
+    # Ubuntu's NetworkManager leaves wired networks alone until it is told not to
+    if [ -d /etc/netplan ]; then
+        if ! grep -qs NetworkManager /etc/netplan/*.yaml; then
+            # netplan hands over everything it knows, fixed addresses and Wi-Fi
+            # passwords included
+            printf 'network:\n  version: 2\n  renderer: NetworkManager\n' >/etc/netplan/90-dev-setup.yaml
+            chmod 600 /etc/netplan/90-dev-setup.yaml
+        fi
+    elif [ -e /usr/lib/NetworkManager/conf.d/10-globally-managed-devices.conf ]; then
+        : >/etc/NetworkManager/conf.d/10-globally-managed-devices.conf
     fi
     for rival in systemd-networkd systemd-networkd-wait-online dhcpcd iwd connman wicked netctl; do
         service_enabled "$rival" && service_disable "$rival"

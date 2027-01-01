@@ -102,7 +102,7 @@ read_options() {
 }
 
 # ── Questions ────────────────────────────────────────────────────
-choose_machine() {
+choose_machine() {      # [DEFAULT]
     local default=2
     [ -z "$MACHINE" ] || return 0
     if [ "$ASSUME_YES" = yes ]; then
@@ -110,7 +110,7 @@ choose_machine() {
         info "Looks like a $MACHINE_GUESS: $MACHINE_REASON."
         return
     fi
-    if [ "$MACHINE_GUESS" = laptop ]; then default=1; fi
+    if [ "${1:-$MACHINE_GUESS}" = laptop ]; then default=1; fi
     say ""
     say "${BOLD}What kind of computer is this?${NC}  It looks like a $MACHINE_GUESS: $MACHINE_REASON."
     say "  1)  Laptop    battery in the bar, brightness keys, touchpad gestures, power saving"
@@ -155,10 +155,10 @@ wm_missing() {
     fi
 }
 
-choose_wm() {
-    local i name note default=1 valid
+choose_wm() {           # [DEFAULT]
+    local i name note default="${1:-1}" valid
     [ "$WM_CHOSEN" = no ] && wants wm || return 0
-    if [ "$CONTAINER$WSL" != nono ]; then default=0; fi
+    if [ $# -eq 0 ] && [ "$CONTAINER$WSL" != nono ]; then default=0; fi
     if [ "$ASSUME_YES" = yes ]; then
         if [ "$default" = 1 ] && wm_exists i3; then WMS=(i3); fi
         return
@@ -226,15 +226,18 @@ fill_defaults() {
 yes_no() { if confirm "$1" "$2"; then echo yes; else echo no; fi; }
 
 change_plan() {
-    local part
+    local part name now="$MACHINE"
+    local -a before=("${PARTS[@]}") numbers=()
     header "Change the plan"
     say "Press Enter to keep what is in brackets."
-    MACHINE="" WM_CHOSEN=no
-    choose_machine
-    choose_wm
+    for part in "${!WM_ALL[@]}"; do
+        if wants_wm "${WM_ALL[part]}"; then numbers+=("$((part + 1))"); fi
+    done
+    MACHINE="" WM_CHOSEN=no PARTS=(hardware wm)
+    choose_machine "$now"
+    choose_wm "$(if [ "${#numbers[@]}" -eq 0 ]; then echo 0; else comma_list "${numbers[@]}"; fi)"
     while :; do
-        ask "Graphics driver: nvidia, amd, intel (several with commas) or none" \
-            "$(if [ "${#WANT_GPUS[@]}" -eq 0 ]; then echo none; else echo "${WANT_GPUS[*]}"; fi)"
+        ask "Graphics driver: nvidia, amd, intel (several with commas) or none" "$(comma_list "${WANT_GPUS[@]}")"
         WANT_GPU="${REPLY//,/ }"
         for part in $WANT_GPU; do
             case "$part" in nvidia | amd | intel | none) ;; *) continue 2 ;; esac
@@ -247,9 +250,10 @@ change_plan() {
     done
     WANT_BLUETOOTH="$(yes_no "Bluetooth?" "$WANT_BLUETOOTH")" || exit 1
     WANT_WIFI="$(yes_no "Network and Wi-Fi with NetworkManager?" "$WANT_WIFI")" || exit 1
-    PARTS=(hardware wm)
-    for part in upgrade browsers editors chat media notes dev shell; do
-        if confirm "$(part_title "$part")?" yes; then PARTS+=("$part"); fi
+    for part in "${PARTS_ALL[@]}"; do
+        case "$part" in hardware | wm) continue ;; upgrade) [ "$PACKAGES" = yes ] || continue ;; esac
+        name="$(if [[ " ${before[*]} " == *" $part "* ]]; then echo yes; else echo no; fi)"
+        if confirm "$(part_title "$part")?" "$name"; then PARTS+=("$part"); fi
     done
     fill_defaults
 }
@@ -279,7 +283,7 @@ show_plan() {
     if wants wm; then say "  Desktop       $(if [ "${#WMS[@]}" -eq 0 ]; then echo none; else wm_titles "${WMS[@]}"; fi)"; fi
     if wants hardware && [ "$PACKAGES$PM" != nonone ] && [ "$READONLY" = no ]; then
         say "  Graphics      $(comma_list "${WANT_GPUS[@]}")"
-        say "  Sound         $(if [ "$WANT_SOUND" = keep ]; then echo "$(sound_server), as it is"; else echo "$WANT_SOUND"; fi)"
+        say "  Sound         $(if [ "$WANT_SOUND" = keep ]; then echo "left as it is, $(sound_server)" | sed 's/, $//'; else echo "$WANT_SOUND"; fi)"
         say "  Bluetooth     $WANT_BLUETOOTH"
         say "  Wi-Fi         $(if [ "$WANT_WIFI" = yes ]; then echo NetworkManager; else echo "left as it is"; fi)"
     fi

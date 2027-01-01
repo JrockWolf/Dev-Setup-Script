@@ -174,13 +174,15 @@ start_sound() {
     once pipewire-pulse
 }
 
-# xrender is the fallback for machines without working OpenGL (most VMs)
+# xrender needs no OpenGL. It is the fallback where that doesn't work, and the
+# first choice in virtual machines, where the processor would have to draw it.
 start_picom() {
     have picom && ! running picom || return 0
-    extra=""
+    extra="" first=""
+    grep -qsw hypervisor /proc/cpuinfo && first="--backend xrender"
     # Blur needs the newer backends, which versions 8 and 9 hide behind a flag
     case "$(picom --version 2>/dev/null)" in v8*|v9*) extra="--experimental-backends" ;; esac
-    for backend in "" "--backend xrender" "--backend xrender --no-vsync"; do
+    for backend in "$first" "--backend xrender" "--backend xrender --no-vsync"; do
         # shellcheck disable=SC2086  # these are lists of options
         picom --config "$CONFIG/picom/picom.conf" $extra $backend -b >/dev/null 2>&1 && return 0
     done

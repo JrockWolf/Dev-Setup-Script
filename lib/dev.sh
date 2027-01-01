@@ -266,10 +266,11 @@ EOF
 shell_file() {
     local file="$USER_HOME/$1"
     user_dir "$(dirname "$file")"
+    : >"$STATE/shell"
     if [ -f "$file" ]; then
         grep -qF "$SHELL_BEGIN" "$file" || back_up "$file"
-        sed "/^$SHELL_BEGIN\$/,/^$SHELL_END\$/d" "$file"
-    fi >"$STATE/shell"
+        sed "/^$SHELL_BEGIN\$/,/^$SHELL_END\$/d" "$file" >"$STATE/shell"
+    fi
     {
         cat "$STATE/shell"
         echo "$SHELL_BEGIN"
