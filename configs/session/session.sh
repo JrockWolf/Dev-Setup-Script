@@ -46,6 +46,9 @@ once() {
 
 on_wayland() { [ -n "${WAYLAND_DISPLAY:-}" ]; }
 
+# In a virtual machine the processor usually has to do the graphics card's work
+in_vm() { grep -qsw hypervisor /proc/cpuinfo; }
+
 # True while the graphical session that started us is still there.
 session_alive() {
     if on_wayland; then
@@ -111,7 +114,13 @@ lock() {
         # --nofork: xss-lock needs to see when the screen is unlocked again
         exec i3lock --nofork --color=0a0a0a
     elif [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && have hyprlock; then
-        running hyprlock || exec hyprlock
+        running hyprlock && return 0
+        # Without a graphics card it waits forever for the picture that it
+        # wants to fade in from, and the screen just stays black
+        if in_vm && hyprlock --help 2>&1 | grep -q -e '--no-fade-in'; then
+            exec hyprlock --no-fade-in
+        fi
+        exec hyprlock
     else
         running swaylock || exec swaylock -f -c 0a0a0a \
             --indicator-radius 80 --ring-color 9b30ff --key-hl-color bf5fff \
@@ -183,11 +192,11 @@ start_sound() {
 }
 
 # xrender needs no OpenGL. It is the fallback where that doesn't work, and the
-# first choice in virtual machines, where the processor would have to draw it.
+# first choice in virtual machines.
 start_picom() {
     have picom && ! running picom || return 0
     extra="" first=""
-    grep -qsw hypervisor /proc/cpuinfo && first="--backend xrender"
+    in_vm && first="--backend xrender"
     # Blur needs the newer backends, which versions 8 and 9 hide behind a flag
     case "$(picom --version 2>/dev/null)" in v8*|v9*) extra="--experimental-backends" ;; esac
     for backend in "$first" "--backend xrender" "--backend xrender --no-vsync"; do

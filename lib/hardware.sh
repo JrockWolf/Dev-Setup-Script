@@ -232,91 +232,144 @@ wifi_firmware() {
     done
 }
 
-# wifi_profile SSID PASSWORD    the same network, as a NetworkManager file
+# NetworkManager's files need some characters to be written differently
+keyfile_text() {
+    local text="${1//\\/\\\\}"
+    case "$text" in " "*) text="\\s${text# }" ;; esac
+    case "$text" in *" ") text="${text% }\\s" ;; esac
+    printf '%s' "$text"
+}
+
+# wifi_profile SSID PASSWORD    the same network, as a NetworkManager file.
+# A name that starts with "=" is written in hexadecimal. The password has to
+# be ready for the file.
 wifi_profile() {
-    local dir=/etc/NetworkManager/system-connections file
-    file="$dir/${1//\//_}.nmconnection"
-    [ -n "$1" ] && [ ! -e "$file" ] || return 0
+    local dir=/etc/NetworkManager/system-connections file ssid="$1"
+    if [[ "$ssid" =~ ^=([0-9a-fA-F]{2})+$ ]]; then
+        # shellcheck disable=SC2059  # the name is the format, with \x in it
+        ssid="$(printf "$(sed 's/^=//; s/../\\x&/g' <<<"$ssid")")"
+    fi
+    file="$dir/${ssid//\//_}.nmconnection"
+    [ -n "$ssid" ] && [ ! -e "$file" ] || return 0
     mkdir -p "$dir"
+    ssid="$(keyfile_text "$ssid")"
     (
         umask 077
-        printf '[connection]\nid=%s\ntype=wifi\n\n[wifi]\nmode=infrastructure\nssid=%s\n' "$1" "$1"
+        printf '[connection]\nid=%s\ntype=wifi\n\n[wifi]\nmode=infrastructure\nssid=%s\n' "$ssid" "$ssid"
         if [ -n "$2" ]; then printf '\n[wifi-security]\nkey-mgmt=wpa-psk\npsk=%s\n' "$2"; fi
         printf '\n[ipv4]\nmethod=auto\n\n[ipv6]\nmethod=auto\n'
     ) >"$file"
     chmod 600 "$file"
-    echo "copied the Wi-Fi network $1"
+    echo "copied the Wi-Fi network $ssid"
 }
 
-# Saved networks of iwd, wpa_supplicant and Debian's interfaces file
+# Saved networks of iwd, wpa_supplicant and Debian's interfaces file. Those
+# of companies and universities, which need more than a password, are not
+# among them.
 import_wifi() {
     local file ssid password
     for file in /var/lib/iwd/*.psk /var/lib/iwd/*.open; do
         [ -f "$file" ] || continue
         ssid="$(basename "$file")"
-        ssid="${ssid%.*}"
-        case "$ssid" in =*) continue ;; esac        # names that iwd had to encode
         password="$(sed -n 's/^Passphrase=//p' "$file" | head -n 1)"
         [ -n "$password" ] || password="$(sed -n 's/^PreSharedKey=//p' "$file" | head -n 1)"
-        wifi_profile "$ssid" "$password"
+        wifi_profile "${ssid%.*}" "$password"
     done
     for file in /etc/wpa_supplicant/*.conf /etc/wpa_supplicant.conf; do
         [ -f "$file" ] || continue
         while IFS=$'\t' read -r ssid password; do
-            wifi_profile "$ssid" "$password"
+            wifi_profile "$ssid" "$(keyfile_text "$password")"
         done < <(awk '
-            function value(line) { sub(/^[^=]*=[ \t]*/, "", line); sub(/[ \t]+$/, "", line); gsub(/^"|"$/, "", line); return line }
-            /^[ \t]*network[ \t]*=/ { ssid = ""; psk = "" }
-            /^[ \t]*ssid[ \t]*=/ { ssid = value($0) }
-            /^[ \t]*psk[ \t]*=/ { psk = value($0) }
-            /^[ \t]*}/ && ssid != "" { print ssid "\t" psk; ssid = "" }' "$file")
+            function value(line) { sub(/^[^=]*=[ \t]*/, "", line); sub(/[ \t\r]+$/, "", line); return line }
+            function text(line) { gsub(/^"|"$/, "", line); return line }
+            /^[ \t]*network[ \t]*=/ { ssid = psk = open = "" }
+            /^[ \t]*ssid[ \t]*=/ { ssid = value($0); ssid = (ssid ~ /^"/) ? text(ssid) : "=" ssid }
+            /^[ \t]*(psk|sae_password)[ \t]*=/ { psk = text(value($0)) }
+            /^[ \t]*key_mgmt[ \t]*=[ \t]*NONE/ { open = 1 }
+            /^[ \t]*wep_key/ { open = "" }
+            /^[ \t]*}/ && ssid != "" { if (psk != "" || open) print ssid "\t" psk; ssid = "" }' "$file")
     done
     if [ -f /etc/network/interfaces ]; then
         while IFS=$'\t' read -r ssid password; do
-            wifi_profile "$ssid" "$password"
+            wifi_profile "$ssid" "$(keyfile_text "$password")"
         done < <(awk '
             function rest() { sub(/^[ \t]*[^ \t]+[ \t]+/, ""); gsub(/^"|"$/, ""); return $0 }
-            $1 == "iface" { if (ssid != "") print ssid "\t" psk; ssid = ""; psk = "" }
+            function show() { if (ssid != "" && psk != "") print ssid "\t" psk; ssid = psk = "" }
+            $1 == "iface" { show() }
             $1 == "wpa-ssid" { ssid = rest() }
             $1 == "wpa-psk" { psk = rest() }
-            END { if (ssid != "") print ssid "\t" psk }' /etc/network/interfaces)
+            END { show() }' /etc/network/interfaces)
     fi
 }
 
-# A fixed address would be lost in the move
-has_fixed_address() {
-    grep -qsE '^[[:space:]]*iface[[:space:]]+[^[:space:]]+[[:space:]]+inet6?[[:space:]]+static' /etc/network/interfaces ||
-        grep -qsE '^[[:space:]]*Address[[:space:]]*=' /etc/systemd/network/*.network ||
-        grep -qsE '^[[:space:]]*static[[:space:]]+ip_address' /etc/dhcpcd.conf
+# Fixed addresses, bridges, VPN tunnels: all this would be lost in the move
+has_special_network() {
+    local file
+    grep -qsE '^[[:space:]]*(iface[[:space:]]+[^[:space:]]+[[:space:]]+inet6?[[:space:]]+static|address[[:space:]]+[0-9])' \
+        /etc/network/interfaces /etc/network/interfaces.d/* && return 0
+    grep -qsE '^[[:space:]]*Address[[:space:]]*=' /etc/systemd/network/*.network && return 0
+    ls /etc/systemd/network/*.netdev >/dev/null 2>&1 && return 0
+    grep -qsE '^[[:space:]]*static[[:space:]]+ip_address' /etc/dhcpcd.conf && return 0
+    grep -qsE "^[[:space:]]*IP=[\"']?static" /etc/netctl/* && return 0
+    grep -rqs '^IPv4.method=manual' /var/lib/connman && return 0
+    grep -qsE '^[[:space:]]*config_[^=]+=.*[0-9]+\.[0-9]+\.' /etc/conf.d/net && return 0        # Gentoo
+    for file in /etc/sysconfig/network/ifcfg-*; do                                              # openSUSE
+        case "$file" in *-lo | *~ | *.bak | *.rpm*) continue ;; esac
+        grep -qsE "^[[:space:]]*(BOOTPROTO=[\"']?static|IPADDR[^=]*=[\"']?[0-9a-f])" "$file" && return 0
+    done
+    return 1
+}
+
+# netplan can hand over everything it knows, fixed addresses and Wi-Fi
+# passwords included. Almost: so this tries it on a copy first.
+NETPLAN_FILE=90-dev-setup.yaml
+netplan_agrees() {
+    local copy="$STATE/netplan"
+    rm -rf "$copy"
+    mkdir -p "$copy/etc/netplan"
+    cp /etc/netplan/*.yaml "$copy/etc/netplan/" 2>/dev/null
+    printf 'network:\n  version: 2\n  renderer: NetworkManager\n' >"$copy/etc/netplan/$NETPLAN_FILE"
+    chmod 600 "$copy"/etc/netplan/*
+    netplan generate --root-dir "$copy" || return 1
+    # Something in there insists on staying with networkd
+    ! ls "$copy"/run/systemd/network/*.network >/dev/null 2>&1
 }
 
 # The very last step: from the next boot on, NetworkManager is in charge.
 switch_network() {
-    local rival manager
+    local rival manager special=no
     local -a rivals=(systemd-networkd systemd-networkd-wait-online dhcpcd iwd connman wicked netctl)
     release_services
     for manager in NetworkManager networkmanager network-manager; do service_file "$manager" && break; done
     if ! service_file "$manager"; then return; fi
     if LC_ALL=C nmcli -t -f RUNNING general 2>/dev/null | grep -qx running; then return; fi     # it already is
-    if ! ls /etc/netplan/*.yaml >/dev/null 2>&1 && has_fixed_address; then
+    if ls /etc/netplan/*.yaml >/dev/null 2>&1; then
+        grep -qs NetworkManager /etc/netplan/*.yaml || netplan_agrees || special=yes
+    elif has_special_network; then special=yes
+    fi
+    if [ "$special" = yes ]; then
         service_disable "$manager"
-        remember "Your network has a fixed address, so it was left as it is. To use NetworkManager instead, set the address up in nmtui first."
+        remember "Your network has a fixed address or other special settings, so it was left as it is. To use NetworkManager instead, set it up in nmtui first."
         return
     fi
     import_wifi
     # Ubuntu's NetworkManager leaves wired networks alone until it is told not to
     if [ -d /etc/netplan ]; then
         if ! grep -qs NetworkManager /etc/netplan/*.yaml; then
-            # netplan hands over everything it knows, fixed addresses and Wi-Fi
-            # passwords included
-            printf 'network:\n  version: 2\n  renderer: NetworkManager\n' >/etc/netplan/90-dev-setup.yaml
-            chmod 600 /etc/netplan/90-dev-setup.yaml
+            printf 'network:\n  version: 2\n  renderer: NetworkManager\n' >"/etc/netplan/$NETPLAN_FILE"
+            chmod 600 "/etc/netplan/$NETPLAN_FILE"
         fi
     elif [ -e /usr/lib/NetworkManager/conf.d/10-globally-managed-devices.conf ]; then
         : >/etc/NetworkManager/conf.d/10-globally-managed-devices.conf
     fi
     if [ "$(init_system)" = systemd ]; then
         systemctl disable systemd-networkd.socket 2>/dev/null
+        # Services for a single device, such as wpa_supplicant@wlan0
+        for rival in /etc/systemd/system/*.wants/*@*.service; do
+            case "${rival##*/}" in
+                wpa_supplicant*@* | dhcpcd@* | dhclient@* | netctl*@*) systemctl disable "${rival##*/}" ;;
+            esac
+        done
     else
         # NetworkManager starts a wpa_supplicant of its own. With systemd that
         # goes through the service of this name, so there it has to stay.
@@ -334,20 +387,22 @@ switch_network() {
     remember "From the next start on, NetworkManager runs your network. If the Wi-Fi doesn't come back by itself, pick it from the network icon or in nmtui."
 }
 
-# Debian keeps its hands off everything in this file, so a laptop's Wi-Fi
-# would never show up in the tray.
+# Devices that are in this file belong to ifupdown. On Debian NetworkManager
+# keeps its hands off them, so a laptop's Wi-Fi would never show up in the
+# tray. On Alpine both would want the same device, so there they all move.
 move_interfaces() {
-    local file=/etc/network/interfaces
-    grep -qsE '^[[:space:]]*iface[[:space:]]+wl[^[:space:]]*[[:space:]]+inet[[:space:]]+dhcp' "$file" || return 0
-    import_wifi
+    local file=/etc/network/interfaces devices='^wl'
+    [ "$PM" != apk ] || devices='^(wl|eth|en|usb)'
+    awk -v devices="$devices" '$1 == "iface" && $2 ~ devices && $4 == "dhcp" { found = 1 } END { exit !found }' \
+        "$file" 2>/dev/null || return 0
     mkdir -p /var/backups/dev-setup
-    cp -p "$file" /var/backups/dev-setup/interfaces
-    awk '
+    [ -e /var/backups/dev-setup/interfaces ] || cp -p "$file" /var/backups/dev-setup/interfaces
+    awk -v devices="$devices" '
         $1 ~ /^(iface|auto|allow-|mapping|source|source-directory)/ { off = 0 }
-        $1 == "iface" && $2 ~ /^wl/ { off = 1 }
-        ($1 == "auto" || $1 ~ /^allow-/) && $2 ~ /^wl/ && NF == 2 { print "# moved to NetworkManager: " $0; next }
+        $1 == "iface" && $2 ~ devices { off = 1 }
+        ($1 == "auto" || $1 ~ /^allow-/) && $2 ~ devices && NF == 2 { print "# moved to NetworkManager: " $0; next }
         off && !/^[ \t]*(#|$)/ { print "# moved to NetworkManager: " $0; next }
-        { print }' /var/backups/dev-setup/interfaces >"$file"
+        { print }' "$file" >"$STATE/interfaces" && cat "$STATE/interfaces" >"$file"
 }
 
 # ── Laptop ───────────────────────────────────────────────────────
