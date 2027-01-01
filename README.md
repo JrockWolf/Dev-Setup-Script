@@ -198,7 +198,7 @@ Not every distro packages everything. What is missing is skipped, and the summar
 
 | | |
 |---|---|
-| Installed with the one-liner and booted in a virtual machine: logged in, locked and unlocked | Ubuntu 24.04 and 26.04 |
+| Installed with the one-liner and booted in a virtual machine. All window managers and desktops started, locked and unlocked | Ubuntu 24.04 and 26.04 |
 | Installed with the one-liner in a container | Ubuntu 22.04, 26.10 and 27.04 |
 | Plan, and every package name looked up in the distro's own lists | Linux Mint 22, Manjaro, Mageia 9, OpenMandriva, Gentoo |
 | Module evaluated, not installed | NixOS 26.05 and 26.11 |
