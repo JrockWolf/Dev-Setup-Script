@@ -154,7 +154,7 @@ count_space() {
         case "$name" in
             kde) NEED=$((NEED + 2800)) ;;
             cinnamon) NEED=$((NEED + 3500)) ;;
-            xfce) NEED=$((NEED + 1200)) ;;
+            xfce) NEED=$((NEED + $(if [ "$PM" = zypper ]; then echo 2700; else echo 1200; fi))) ;;  # with an office suite
             *) NEED=$((NEED + 50)) wm_tools=yes ;;
         esac
     done

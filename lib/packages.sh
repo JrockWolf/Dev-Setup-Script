@@ -30,7 +30,7 @@ load_names() {
 # ── Others at work ───────────────────────────────────────────────
 # Prints the name of the program that is busy with the packages right now
 busy_with_packages() {
-    local pid="" file
+    local pid="" file name
     if [ "$PM" = zypper ]; then
         pid="$(cat /run/zypp.pid 2>/dev/null)"
         grep -qs libzypp "/proc/$pid/maps" || pid=""        # may be an old number
@@ -41,7 +41,10 @@ busy_with_packages() {
             pid="$(find /proc/[0-9]*/fd -lname "$file" 2>/dev/null | head -n 1 | cut -d / -f 3)"
         fi
     done
-    [ -n "$pid" ] && cat "/proc/$pid/comm" 2>/dev/null
+    [ -n "$pid" ] && name="$(cat "/proc/$pid/comm" 2>/dev/null)" || return 1
+    # Every program that uses libzypp goes by this name
+    if [ "$name" = Zypp-main ]; then name="$(basename "$(readlink "/proc/$pid/exe")")"; fi
+    echo "$name"
 }
 
 # The updater of a desktop sets to work right after the start of the computer,
@@ -130,7 +133,7 @@ pacman_() {
 dnf() { command dnf --setopt=skip_if_unavailable=1 "$@"; }
 
 # And this tells whether an archive really answers
-dnf_reaches() { command dnf --setopt="$1.skip_if_unavailable=0" makecache --repo="$1"; }
+dnf_reaches() { command dnf -y --setopt="$1.skip_if_unavailable=0" makecache --repo="$1"; }
 
 pm_install() {
     case "$PM" in
@@ -163,15 +166,11 @@ pm_install_file() {
     esac
 }
 
+# Just these, even if others need them
 pm_remove() {
     case "$PM" in
-        apt) apt_get remove "$@" ;;
-        dnf) dnf remove -y "$@" ;;
         pacman) pacman_ -Rdd "$@" ;;
-        zypper) zypper_ remove "$@" ;;
         xbps) xbps-remove -Fy "$@" ;;
-        apk) apk del "$@" ;;
-        eopkg) eopkg remove -y "$@" ;;
         *) return 1 ;;
     esac
 }
@@ -294,7 +293,10 @@ provided() {
     available "$1" && return
     case "$PM" in
         dnf) [ -n "$(dnf -q repoquery --whatprovides "$1" 2>/dev/null)" ] ;;
-        zypper) zypper_ --no-refresh search --provides --match-exact "$1" >/dev/null 2>&1 ;;
+        zypper)     # its exit code can be about something else, so this looks for a line in the table
+            zypper_ --no-refresh search --provides --match-exact "$1" 2>/dev/null |
+                awk '/^-+\+/ { table = 1; next } table { found = 1 } END { exit !found }'
+            ;;
         *) return 1 ;;
     esac
 }

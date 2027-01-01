@@ -300,9 +300,10 @@ wm_qtile() {
     have qtile || return
     put qtile/config.py .config/qtile/config.py
     session_entry xsessions qtile Qtile "$(command -v qtile) start"
-    # Runs the config in the Python that Qtile itself uses
-    accepts Qtile env PYTHONDONTWRITEBYTECODE=1 "$(sed -n '1s/^#! *//p' "$(readlink -f "$(command -v qtile)")")" \
-        -c 'import runpy, sys; runpy.run_path(sys.argv[1])' "$USER_HOME/.config/qtile/config.py"
+    # The program itself, and the config in the Python that it uses
+    accepts Qtile env PYTHONDONTWRITEBYTECODE=1 sh -c \
+        'qtile --version && "$0" -c "import runpy, sys; runpy.run_path(sys.argv[1])" "$1"' \
+        "$(sed -n '1s/^#! *//p' "$(readlink -f "$(command -v qtile)")")" "$USER_HOME/.config/qtile/config.py"
 }
 
 # For distros without a package. It gets a folder of its own, so that it
@@ -312,7 +313,7 @@ qtile_from_pypi() {
     case "$PM" in
         apt) pm_install libcairo2 libpangocairo-1.0-0 libxcb-render0 libxcb-cursor0 ;;
         dnf) pm_install cairo pango libxcb xcb-util-cursor ;;
-        zypper) pm_install libcairo2 libpango-1_0-0 libxcb-render0 libxcb-cursor0 ;;
+        zypper) pm_install libcairo2 libpango-1_0-0 libxcb-render0 libxcb-cursor0 python3-curses ;;
         *) ;;
     esac
     python3 -m venv /opt/qtile &&
@@ -426,7 +427,7 @@ wm_hyprland() {
 # ── Full desktops ────────────────────────────────────────────────
 wm_kde() {
     needed kde || return
-    extras konsole dolphin plasma-nm plasma-pa powerdevil kscreen
+    extras konsole dolphin plasma-nm plasma-pa powerdevil upower kscreen
     # Fedora adds the assistant that lets the first user of a new computer create
     # an account. It would take the place of the login screen at the next start.
     if service_file plasma-setup; then : >>/etc/plasma-setup-done; fi
@@ -437,7 +438,7 @@ wm_kde() {
 wm_xfce() {
     needed xfce || return
     # Without its own notifications, XFCE would try to start those of Sway
-    extras xfce4-screensaver xfce4-notifyd
+    extras xfce4-screensaver xfce4-notifyd xfce4-pulseaudio-plugin
     if [ "$MACHINE" = laptop ]; then extras xfce4-power-manager; fi     # battery, brightness keys, lid
     ok XFCE
     remember "XFCE: for the black and purple look pick a dark purple GTK theme, such as Materia-Dark or Orchis-Purple (Settings > Appearance)."

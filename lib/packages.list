@@ -116,12 +116,14 @@ bluedevil            emerge=kde-plasma/bluedevil zypper=bluedevil6|bluedevil5
 plasma-nm            emerge=kde-plasma/plasma-nm dnf=plasma-nm|plasma-applet-nm zypper=plasma6-nm|plasma-nm5
 plasma-pa            emerge=kde-plasma/plasma-pa zypper=plasma6-pa|plasma5-pa
 powerdevil           emerge=kde-plasma/powerdevil zypper=powerdevil6|powerdevil5
+upower               emerge=sys-power/upower
 kscreen              emerge=kde-plasma/kscreen zypper=kscreen6|kscreen5
-xfce                 apt=xfce4,xfce4-terminal,xfce4-screensaver|xfce4,xfce4-terminal dnf=@xfce-desktop|task-xfce-minimal pacman=xfce4,xfce4-terminal zypper=patterns-xfce-xfce xbps=xfce4 apk=xfce4,xfce4-terminal emerge=xfce-base/xfce4-meta,x11-terms/xfce4-terminal eopkg=xfce4-desktop|xfce4-session,xfce4-panel,xfwm4,xfdesktop,xfce4-terminal
+xfce                 apt=xfce4,xfce4-terminal,xfce4-screensaver|xfce4,xfce4-terminal dnf=@xfce-desktop|task-xfce-minimal pacman=xfce4,xfce4-terminal zypper=patterns-xfce-xfce,xfce4-pulseaudio-plugin,xfce4-power-manager-plugin|patterns-xfce-xfce xbps=xfce4 apk=xfce4,xfce4-terminal emerge=xfce-base/xfce4-meta,x11-terms/xfce4-terminal eopkg=xfce4-desktop|xfce4-session,xfce4-panel,xfwm4,xfdesktop,xfce4-terminal
 xfce4-screensaver    emerge=xfce-extra/xfce4-screensaver
 xfce4-notifyd        emerge=xfce-extra/xfce4-notifyd
+xfce4-pulseaudio-plugin  emerge=xfce-extra/xfce4-pulseaudio-plugin
 xfce4-power-manager  emerge=xfce-base/xfce4-power-manager
-cinnamon             apt=cinnamon-desktop-environment|cinnamon dnf=@cinnamon-desktop|task-cinnamon-minimal|cinnamon pacman=cinnamon zypper=patterns-cinnamon-cinnamon|cinnamon xbps=cinnamon-all|cinnamon emerge=gnome-extra/cinnamon eopkg=cinnamon-desktop|cinnamon
+cinnamon             apt=cinnamon-desktop-environment|cinnamon dnf=@cinnamon-desktop|task-cinnamon-minimal|cinnamon pacman=cinnamon zypper=patterns-cinnamon-cinnamon,nemo|cinnamon xbps=cinnamon-all|cinnamon emerge=gnome-extra/cinnamon eopkg=cinnamon-desktop|cinnamon
 sddm                 apt=sddm,sddm-theme-debian-maui|sddm emerge=x11-misc/sddm|gui-apps/sddm
 lightdm              lightdm,lightdm-gtk-greeter dnf=lightdm,lightdm-gtk|lightdm,lightdm-gtk-greeter|lightdm,lightdm-gtk3-greeter xbps=lightdm,lightdm-gtk3-greeter|lightdm,lightdm-gtk-greeter emerge=x11-misc/lightdm,x11-misc/lightdm-gtk-greeter
 

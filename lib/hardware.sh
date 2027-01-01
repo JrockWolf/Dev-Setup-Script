@@ -42,7 +42,7 @@ fits_card() {    # GENERATION PACKAGE
 }
 
 nvidia_driver() {
-    local generation package="" done_by="" release
+    local generation package="" done_by="" release archive
     generation="$(nvidia_generation)"
     if [ "$LIBC" = musl ]; then
         skipped "NVIDIA driver" "NVIDIA makes none for $DISTRO_NAME, the free nouveau driver stays in use"
@@ -93,11 +93,13 @@ nvidia_driver() {
                 ;;
             zypper)
                 case "$DISTRO" in
-                    *tumbleweed*) pm_install openSUSE-repos-Tumbleweed-NVIDIA ;;
-                    *slowroll*) pm_install openSUSE-repos-Slowroll-NVIDIA ;;
-                    *) pm_install openSUSE-repos-Leap-NVIDIA ;;
+                    *tumbleweed*) archive=openSUSE-repos-Tumbleweed-NVIDIA ;;
+                    *slowroll*) archive=openSUSE-repos-Slowroll-NVIDIA ;;
+                    *) archive=openSUSE-repos-Leap-NVIDIA ;;
                 esac
-                zypper_ refresh && build_index
+                if installed "$archive"; then archive=""; else pm_install "$archive"; fi
+                zypper_ refresh
+                build_index
                 # The meta package keeps the kernel module at the version of all the rest
                 package="$(grep -xE 'nvidia-open-driver-G[0-9]+-signed-kmp-meta' "$STATE/index" | sort -V | tail -n 1)"
                 release="$(grep -oE 'G[0-9]+' <<<"$package")"
@@ -105,6 +107,10 @@ nvidia_driver() {
                     pm_install nvidia-driver-G06-kmp-default nvidia-video-G06 nvidia-gl-G06 && done_by="580 series"
                 elif [ -n "$package" ]; then
                     pm_install "$package" "nvidia-video-$release" "nvidia-gl-$release" && done_by="open kernel module"
+                fi
+                # If NVIDIA's server can't be reached, every later upgrade would fail because of it
+                if [ -z "$done_by" ] && [ -n "$archive" ]; then
+                    zypper_ remove "$archive"
                 fi
                 ;;
             xbps)
@@ -150,6 +156,7 @@ sound_server() {
 
 setup_sound() {
     local name
+    local -a names
     extras alsa-utils sof-firmware
     if [ "$WANT_SOUND" = pulseaudio ]; then
         needed pulseaudio pactl && ok PulseAudio
@@ -158,8 +165,17 @@ setup_sound() {
     fi
     if have pulseaudio; then
         # Only one of them can own the sound card
+        read -ra names <<<"$(resolve pipewire)"
         case "$PM" in
-            pacman | dnf | zypper | xbps)
+            # Takes out just what can't stay. Removing it first would take along
+            # everything that needs a sound server, like the volume control of XFCE.
+            dnf) dnf install -y --allowerasing "${names[@]}" ;;
+            zypper)
+                zypper_ install --force-resolution "${names[@]}" pipewire-alsa
+                # Next to PulseAudio, this keeps PipeWire away from the sound card
+                if installed wireplumber-video-only-profile; then zypper_ remove wireplumber-video-only-profile; fi
+                ;;
+            pacman | xbps)
                 for name in pulseaudio-alsa pulseaudio-bluetooth pulseaudio-module-bluetooth pulseaudio; do
                     if installed "$name"; then pm_remove "$name"; fi
                 done
@@ -430,7 +446,7 @@ power_daemon() {
 }
 
 setup_laptop() {
-    local daemon
+    local daemon name
     daemon="$(cat "$STATE/power-daemon" 2>/dev/null)"
     if [ -n "$daemon" ]; then
         ok "Power saving" "$daemon was already there"
@@ -440,8 +456,15 @@ setup_laptop() {
         # KDE has a switch for power-profiles-daemon; elsewhere TLP saves more
         daemon=tlp
         if wants_wm kde; then daemon=power-profiles-daemon; fi
+        # They exclude each other, so one that is there but switched off is the one
+        # to take. That is how every openSUSE comes with tuned.
+        for name in tuned power-profiles-daemon tlp; do if service_file "$name"; then daemon="$name"; fi; done
         if needed "$daemon" && service_enable "$daemon"; then
             service_start "$daemon"
+            if [ "$daemon" = tuned ]; then
+                extras tuned-ppd        # changes over when on battery, and gives desktops their switch
+                service_enable tuned-ppd && service_start tuned-ppd
+            fi
             ok "Power saving" "$daemon"
         fi
     fi

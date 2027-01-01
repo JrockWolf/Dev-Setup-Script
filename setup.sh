@@ -435,7 +435,7 @@ prepare() {
     power_daemon >"$STATE/power-daemon"
     repair_packages
     enable_archives
-    if refresh_lists; then ok "Package lists"; else problem "Package lists" "could not be refreshed, see $LOG"; fi
+    if refresh_lists; then ok "Package lists"; else problem "Package lists" "not all of them could be refreshed, see $LOG"; fi
     build_index
     hold_services
 }

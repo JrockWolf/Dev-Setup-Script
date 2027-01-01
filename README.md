@@ -95,7 +95,7 @@ Running it again is safe. It suggests what you chose the last time, skips what i
 | | Laptop | Desktop |
 |---|---|---|
 | Battery | in every bar, warnings at 15% and 5% | no battery widgets |
-| Power | TLP (power-profiles-daemon with KDE), thermald on Intel | full performance |
+| Power | TLP (power-profiles-daemon with KDE), or what the distro already has on board; thermald on Intel | full performance |
 | Screen lock | after 5 minutes, screen off after 10 | after 15 minutes, screen off after 20 |
 | Suspend | Sway and Hyprland: after 20 minutes, only on battery | never by itself |
 | Input | tap to click, natural scrolling, brightness keys, three-finger swipe between workspaces (Sway, Hyprland) | NumLock on |
