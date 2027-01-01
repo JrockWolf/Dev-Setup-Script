@@ -447,6 +447,37 @@ upgrade() {
 basics() {
     needed ca-certificates curl wget git gnupg tar gzip unzip zip xz procps && ok "Basics"
     extras xdg-utils
+    generate_language
+}
+
+# Some programs refuse to start if the system's language was set but never
+# generated, as easily happens when Linux was installed by hand. The status bar
+# of i3 is one of them, and Waybar loses its clock.
+generate_language() {
+    local language file
+    [ "$LIBC" = glibc ] && [ "$PACKAGES" = yes ] && have locale || return 0
+    language="$(cat /etc/locale.conf /etc/default/locale 2>/dev/null |
+        sed -n 's/^ *LANG="*\([A-Za-z0-9_.@-]*\).*/\1/p' | tail -n 1)"
+    case "${language,,}" in *.utf8 | *.utf-8) language="${language%.*}.UTF-8" ;; esac
+    # It complains, or it is there already
+    [ -n "$language" ] && [ -n "$(LC_ALL="$language" locale 2>&1 >/dev/null)" ] || return 0
+    echo "+ the language $language was never generated"
+    case "$PM" in
+        apt) pm_install locales ;;
+        dnf) pm_install "glibc-langpack-${language%%_*}" ;;
+        zypper) pm_install glibc-locale ;;
+        xbps) pm_install glibc-locales ;;
+    esac
+    for file in /etc/locale.gen /etc/default/libc-locales; do
+        [ -f "$file" ] || continue
+        sed -i "s/^#[[:space:]]*\(${language//./\\.}[[:space:]]\)/\1/" "$file"
+        grep -q "^${language//./\\.}[[:space:]]" "$file" || echo "$language ${language##*.}" >>"$file"
+    done
+    if [ "$PM" = xbps ]; then xbps-reconfigure -f glibc-locales
+    elif have locale-gen; then locale-gen
+    fi
+    [ -z "$(LC_ALL="$language" locale 2>&1 >/dev/null)" ] ||
+        problem Language "$language is set as the system's language, but could not be generated"
 }
 
 # Now that the package lists are complete: what can't be had is reported

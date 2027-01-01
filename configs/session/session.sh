@@ -208,7 +208,7 @@ menu() {
 
 # ── Startup ──────────────────────────────────────────────────────
 # Our own loops, each only once
-watch() { find_mine -f "dev-setup/session $1-watch" || "$SELF" "$1-watch" >/dev/null 2>&1 & }
+watch() { { find_mine -f "dev-setup/session $1-watch" || exec "$SELF" "$1-watch"; } >/dev/null 2>&1 & }
 
 # The dialog that asks for your password when an app needs admin rights.
 # Every distro keeps the program somewhere else.

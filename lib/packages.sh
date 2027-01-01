@@ -51,13 +51,18 @@ emerge_() {
         --autounmask=y --autounmask-license=y --autounmask-continue=y "$@"
 }
 
-# What apt would like to add unasked: all of GNOME (for Ubuntu's network icon
-# and lightdm) and a second sound server next to PipeWire (for the volume
+# What apt and dnf would like to add unasked: all of GNOME (for Ubuntu's network
+# icon and lightdm) and a second sound server next to PipeWire (for the volume
 # control and XFCE). "name-" means: not this one. It would also remove it, so
 # only for what isn't installed.
 unwanted() {
     local name
     local -a names=(gnome-shell gdm3)
+    if [ "$PM" = dnf ]; then
+        # EPEL's XFCE comes with GDM, and that with all of GNOME
+        installed gdm || echo --exclude=gdm
+        return
+    fi
     if [ "$WANT_SOUND" = pipewire ] || [ "$(sound_server)" = pipewire ]; then names+=(pulseaudio); fi
     for name in "${names[@]}"; do
         if grep -qxF "$name" "$STATE/index" && ! installed "$name"; then echo "$name-"; fi
@@ -77,7 +82,10 @@ pm_install() {
             # shellcheck disable=SC2046  # a list of names
             apt_get install "$@" $(unwanted)
             ;;
-        dnf) dnf install -y "$@" ;;
+        dnf)
+            # shellcheck disable=SC2046
+            dnf install -y $(unwanted) "$@"
+            ;;
         pacman) pacman -S --needed --noconfirm "$@" ;;
         zypper) zypper_ install --auto-agree-with-licenses "$@" ;;
         xbps) xbps-install -y "$@" ;;

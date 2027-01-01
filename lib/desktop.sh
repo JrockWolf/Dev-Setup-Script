@@ -160,7 +160,12 @@ seat_services() {
     # understand, so they would find neither keyboard nor mouse
     if have setup-devd; then setup-devd udev; fi
     service_enable dbus
-    service_enable logind elogind || service_enable seatd
+    # D-Bus starts elogind as soon as someone asks for it. Where runit has to do
+    # it as well, it fails and tries again every second, forever.
+    if [ "$(init_system)" != runit ] ||
+        ! grep -qs '^Exec=.*elogind' /usr/share/dbus-1/system-services/org.freedesktop.login1.service; then
+        service_enable logind elogind || service_enable seatd
+    fi
     service_enable polkit polkitd
     ok "Session services"
 }
