@@ -396,6 +396,8 @@ wm_kde() {
 
 wm_xfce() {
     needed xfce || return
+    extras xfce4-screensaver
+    if [ "$MACHINE" = laptop ]; then extras xfce4-power-manager; fi     # battery, brightness keys, lid
     ok XFCE
     remember "XFCE: for the black and purple look pick a dark purple GTK theme, such as Materia-Dark or Orchis-Purple (Settings > Appearance)."
 }
@@ -407,14 +409,42 @@ wm_cinnamon() {
 }
 
 # ── Login screen ─────────────────────────────────────────────────
+LOGIN_SCREENS=(gdm gdm3 sddm plasmalogin lightdm lxdm ly greetd cosmic-greeter xdm slim emptty)
+
 login_screen_now() {
     local name
-    for name in gdm gdm3 sddm plasmalogin lightdm lxdm ly greetd cosmic-greeter xdm slim emptty; do
-        if service_enabled "$name"; then echo "$name"; return 0; fi
-    done
+    # With systemd they all share this link, and only the one it points to starts
     name="$(readlink -f /etc/systemd/system/display-manager.service 2>/dev/null)"
     if [ -e "${name:-/nonexistent}" ]; then basename "$name" .service; return 0; fi
+    for name in "${LOGIN_SCREENS[@]}"; do
+        # "static" ones, such as Debian's lightdm, never start without that link
+        if service_enabled "$name" && [ "$(systemctl is-enabled "$name.service" 2>/dev/null)" != static ]; then
+            echo "$name"
+            return 0
+        fi
+    done
     return 1
+}
+
+# Only one can start, but XFCE, Cinnamon and KDE often bring their own along
+enable_login_screen() {
+    local other dir
+    if [ "$(init_system)" != systemd ]; then
+        for other in "${LOGIN_SCREENS[@]}"; do
+            if [ "$other" != "$1" ] && service_enabled "$other"; then service_disable "$other"; fi
+        done
+        service_enable "$1" display-manager
+        return
+    fi
+    systemctl enable --force "$1.service"
+    if [ "$(login_screen_now)" != "$1" ]; then      # Debian's lightdm can't be enabled like that
+        for dir in /usr/lib/systemd/system /lib/systemd/system; do
+            [ -e "$dir/$1.service" ] || continue
+            ln -sfn "$dir/$1.service" /etc/systemd/system/display-manager.service
+            break
+        done
+    fi
+    [ "$(login_screen_now)" = "$1" ]
 }
 
 login_screen() {
@@ -423,6 +453,7 @@ login_screen() {
     session="$(cat "$STATE/login-screen" 2>/dev/null)"
     if [ -n "$session" ]; then
         ok "Login screen" "$session was already there"
+        name="$session"
     else
         extras xserver x11-libinput
         if ! { needed "$name" && have "$name"; }; then
@@ -441,14 +472,22 @@ login_screen() {
             extras display-manager-init
             sed -i "s/^DISPLAYMANAGER=.*/DISPLAYMANAGER=\"$name\"/" /etc/conf.d/display-manager
         fi
-        service_enable "$name" display-manager ||
+        enable_login_screen "$name" ||
             { problem "Login screen" "$name was installed but could not be enabled"; return; }
         if [ "$(init_system)" = systemd ]; then systemctl set-default graphical.target; fi
         preselect_session "$name"
         ok "Login screen" "$name"
     fi
+    # Some distros bring this along with XFCE. Without LightDM it locks the
+    # screen for good, so that is left to xfce4-screensaver.
+    if [ "$name" != lightdm ]; then no_autostart light-locker; fi
     wm="$(for wm in "${WMS[@]}"; do wm_title "$wm"; done | paste -sd, - | sed 's/,/, /g')"
     remember "Restart the computer, then pick your session at the login screen: $wm."
+}
+
+no_autostart() {
+    local file="/etc/xdg/autostart/$1.desktop"
+    if [ -f "$file" ] && ! grep -q '^Hidden=' "$file"; then sed -i '/^\[Desktop Entry\]/a Hidden=true' "$file"; fi
 }
 
 # The first choice is what you get without touching the session menu
