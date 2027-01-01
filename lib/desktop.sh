@@ -417,6 +417,9 @@ wm_hyprland() {
 wm_kde() {
     needed kde || return
     extras konsole dolphin plasma-nm plasma-pa powerdevil kscreen
+    # Fedora adds the assistant that lets the first user of a new computer create
+    # an account. It would take the place of the login screen at the next start.
+    if service_file plasma-setup; then : >>/etc/plasma-setup-done; fi
     ok "KDE Plasma"
     remember "KDE Plasma: for the black and purple look use Breeze Dark with the accent colour #9b30ff (System Settings > Colors)."
 }
