@@ -78,10 +78,9 @@ input "type:pointer" {
 }
 
 # ── Autostart ────────────────────────────────────────────────────
-# Status bar (sway owns the process, so a reload never leaves two bars)
-bar {
-    swaybar_command waybar
-}
+# Status bar. The session helper replaces the old one, so a reload never
+# leaves two bars.
+exec_always $HOME/.config/dev-setup/session bar
 
 # Notifications and tray applets
 exec $HOME/.config/dev-setup/session start sway

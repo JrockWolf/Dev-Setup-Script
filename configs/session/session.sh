@@ -6,6 +6,7 @@
 #  (KDE, XFCE and Cinnamon bring their own versions of all this.)
 #
 #    session start <wm>      compositor, notifications, tray applets, ...
+#    session bar             Waybar; the old one goes when Sway reloads
 #    session wallpaper <wm>  ~/.config/<wm>/wallpaper.{jpg,png}, else black
 #    session menu [window]   the app launcher, or the list of open windows
 #    session lock            lock the screen now
@@ -207,6 +208,43 @@ menu() {
 }
 
 # ── Startup ──────────────────────────────────────────────────────
+# The message bus of the session: notifications, tray icons and screen sharing
+# all need it. systemd starts one for every user, and on X11 the first program
+# that wants one does it. Wayland without systemd is on its own. Programs look
+# for the bus in exactly this place.
+bus_answers() {
+    dbus-send --session --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.GetId >/dev/null 2>&1
+}
+
+start_bus() {
+    [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -n "${XDG_RUNTIME_DIR:-}" ] && have dbus-daemon || return 0
+    on_wayland || ! have dbus-launch || return 0
+    DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+    export DBUS_SESSION_BUS_ADDRESS
+    # The bar gets here at the same moment as the rest, and there must be only one
+    lock="$XDG_RUNTIME_DIR/dev-setup-bus"
+    for _ in 1 2 3 4 5; do
+        bus_answers && return 0
+        mkdir "$lock" 2>/dev/null && break
+        sleep 1
+    done
+    if ! bus_answers; then
+        rm -f "$XDG_RUNTIME_DIR/bus"        # left over from a session that crashed
+        bus="$(dbus-daemon --session --address="$DBUS_SESSION_BUS_ADDRESS" --nopidfile --fork --print-pid)"
+        { while session_alive; do sleep 30; done; kill "$bus"; } >/dev/null 2>&1 &
+    fi
+    rmdir "$lock" 2>/dev/null
+}
+
+bar() {
+    start_bus
+    file="${XDG_RUNTIME_DIR:-/tmp}/dev-setup-bar"
+    old="$(cat "$file" 2>/dev/null)"
+    [ -z "$old" ] || ! grep -qs waybar "/proc/$old/cmdline" || kill "$old"
+    echo "$$" >"$file"
+    exec waybar "$@"
+}
+
 # Our own loops, each only once
 watch() { { find_mine -f "dev-setup/session $1-watch" || exec "$SELF" "$1-watch"; } >/dev/null 2>&1 & }
 
@@ -256,6 +294,7 @@ start_picom() {
 
 start() {
     wm="$1"
+    start_bus
     if on_wayland; then
         # Lets portals (screen sharing, file pickers) find this session
         if have dbus-update-activation-environment; then
@@ -312,6 +351,7 @@ dwm_status() {
 
 case "${1:-}" in
     start)         start "${2:-wm}" ;;
+    bar)           shift; bar "$@" ;;
     wallpaper)     wallpaper "${2:-wm}" ;;
     menu)          menu "${2:-drun}" ;;
     lock)          lock ;;

@@ -154,6 +154,7 @@ nixos_rebuild() {
 
 run_nixos() {
     local wm
+    if wants_x11_wm && ! have picom; then no_autostart picom; fi       # see x11_tools
     step "NixOS" nixos_rebuild
     hash -r         # forget which commands were missing
     if wants_x11_wm || wants_wayland_wm; then step "Tools for the desktop" shared_tools; fi

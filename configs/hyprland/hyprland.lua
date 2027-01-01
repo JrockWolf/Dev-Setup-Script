@@ -35,7 +35,7 @@ hl.env("GDK_BACKEND", "wayland,x11")
 -- (~/.config/hypr/wallpaper.jpg or .png, plain black without one).
 hl.on("hyprland.start", function()
     hl.exec_cmd(session .. " start hypr")
-    hl.exec_cmd("waybar -c $HOME/.config/waybar/hyprland.jsonc")
+    hl.exec_cmd(session .. " bar -c $HOME/.config/waybar/hyprland.jsonc")
     hl.exec_cmd("hypridle")
 end)
 

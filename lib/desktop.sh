@@ -423,7 +423,8 @@ wm_kde() {
 
 wm_xfce() {
     needed xfce || return
-    extras xfce4-screensaver
+    # Without its own notifications, XFCE would try to start those of Sway
+    extras xfce4-screensaver xfce4-notifyd
     if [ "$MACHINE" = laptop ]; then extras xfce4-power-manager; fi     # battery, brightness keys, lid
     ok XFCE
     remember "XFCE: for the black and purple look pick a dark purple GTK theme, such as Materia-Dark or Orchis-Purple (Settings > Appearance)."
